@@ -20,6 +20,9 @@ var state_elapsed := 0.0
 var camera_rig: RaadCameraRig
 var sword: RaadSword
 var touch_move := Vector2.ZERO
+var guarding := false
+var _deflect_window := 0.0
+var _heal_cd := 0.0
 var touch_attack := false
 var touch_jump := false
 var touch_dodge := false
@@ -38,7 +41,7 @@ var hero_model: RaadHeroModel
 # the sword is placed on the rig's bones every frame, so it moves with the hand and never floats
 # bone axes on this rig: +Y up the bone, +X forward, +Z to the character's right
 var HAND_GRIP := Transform3D(Basis(), Vector3(0.0, 0.04, 0.0))
-var BACK_CARRY := Transform3D(Basis(Vector3(1, 0, 0), deg_to_rad(140.0)), Vector3(-0.16, 0.30, 0.12))
+var BACK_CARRY := Transform3D(Basis(Vector3(0, 0, 1), deg_to_rad(-38.0)) * Basis(Vector3(1, 0, 0), deg_to_rad(96.0)), Vector3(-0.14, 0.22, 0.04))
 var _sword_follow := 0.0
 var _printed_bones := false
 
@@ -105,7 +108,7 @@ func _build_sword() -> void:
 	sword.name = "Sword"
 	add_child(sword)
 	sword.build()
-	sword.scale = Vector3(0.8, 0.8, 0.8)
+	sword.scale = Vector3(0.40, 0.40, 0.40)
 	sword.back_socket = _back_socket
 	sword.hand_socket = _hand_socket
 	sword.sheathe(true)
@@ -196,6 +199,8 @@ func _move_input() -> Vector2:
 
 
 func _tick_stamina(delta: float) -> void:
+	_deflect_window = maxf(0.0, _deflect_window - delta)
+	_heal_cd = maxf(0.0, _heal_cd - delta)
 	if _stamina_delay > 0.0:
 		_stamina_delay -= delta
 		return
@@ -361,6 +366,13 @@ func _fire_hit(damage: float) -> void:
 func take_damage(amount: float, from: Vector3) -> void:
 	if _iframe > 0.0:
 		return
+	if _deflect_window > 0.0:
+		# a clean deflect: no damage, and the attacker eats the counter
+		_deflect_window = 0.0
+		state = State.IDLE
+		return
+	if guarding:
+		amount *= 0.25
 	health = maxf(0.0, health - amount)
 	_iframe = RaadSpec.PLAYER_POST_HIT_IFRAMES
 	health_changed.emit(health, RaadSpec.PLAYER_MAX_HEALTH)
@@ -372,6 +384,26 @@ func take_damage(amount: float, from: Vector3) -> void:
 		velocity += away.normalized() * 3.0
 	if health <= 0.0:
 		_respawn()
+
+
+func set_guard(on: bool) -> void:
+	guarding = on and can_act()
+
+
+func try_deflect() -> bool:
+	if not can_act():
+		return false
+	_deflect_window = 0.30
+	return true
+
+
+func try_heal() -> bool:
+	if _heal_cd > 0.0 or health >= RaadSpec.PLAYER_MAX_HEALTH:
+		return false
+	_heal_cd = 8.0
+	health = minf(RaadSpec.PLAYER_MAX_HEALTH, health + 35.0)
+	health_changed.emit(health, RaadSpec.PLAYER_MAX_HEALTH)
+	return true
 
 
 func _respawn() -> void:

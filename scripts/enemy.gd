@@ -215,6 +215,13 @@ func is_dead() -> bool:
 	return _dead
 
 
+## A body the stage has finished with: it stays down instead of reviving, and goes back to the pool.
+func retire() -> void:
+	_dead = true
+	_respawn = 1.0e9
+	visible = false
+
+
 func _revive() -> void:
 	_dead = false
 	health = RaadSpec.ENEMY_HIT_POINTS

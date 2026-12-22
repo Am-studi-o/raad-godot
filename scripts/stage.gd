@@ -21,24 +21,88 @@ var zones: Array = []
 var live: Array = []
 var pool: Array = []
 var spawned_total := 0
+var gates: Array = []
 var despawned_total := 0
 var _tick := 0.0
 var _focus: RaadEnemy
 
 
+var zones_node: RaadZones
+
+
 func setup(p: RaadPlayer) -> void:
 	player = p
 	_define_zones()
+	_build_gates()
+	zones_node = RaadZones.new()
+	zones_node.name = "ZoneDressing"
+	add_child(zones_node)
+
+
+## One gate between each pair of zones: a real portcullis in the world that lifts when the zone
+## behind it is cleared. No loading, no scene change: the player walks through the same map.
+func _build_gates() -> void:
+	var stone := RaadBuildings.pbr("old_stone_wall", Vector2(1.2, 1.2))
+	var iron := StandardMaterial3D.new()
+	iron.albedo_color = Color(0.16, 0.15, 0.15)
+	iron.metallic = 0.8
+	iron.roughness = 0.45
+	for i in zones.size() - 1:
+		var a: Vector3 = zones[i]["center"]
+		var b: Vector3 = zones[i + 1]["center"]
+		var mid := (a + b) * 0.5
+		var dir := b - a
+		var root := Node3D.new()
+		root.name = "Gate%d" % i
+		root.position = Vector3(mid.x, 0.0, mid.z)
+		root.rotation.y = atan2(dir.x, dir.z)
+		add_child(root)
+		RaadBuildings.box(root, Vector3(1.8, 7.2, 1.8), Vector3(-4.6, 3.6, 0), stone)
+		RaadBuildings.box(root, Vector3(1.8, 7.2, 1.8), Vector3(4.6, 3.6, 0), stone)
+		RaadBuildings.box(root, Vector3(11.0, 1.2, 1.8), Vector3(0, 7.4, 0), stone)
+		var bars := Node3D.new()
+		bars.name = "Bars"
+		root.add_child(bars)
+		for k in 7:
+			var x := -3.6 + k * 1.2
+			RaadBuildings.box(bars, Vector3(0.22, 6.6, 0.22), Vector3(x, 3.3, 0), iron)
+		for k in 3:
+			RaadBuildings.box(bars, Vector3(9.0, 0.18, 0.18), Vector3(0, 1.0 + k * 2.6, 0), iron)
+		gates.append({"root": root, "bars": bars, "open": false, "after": i})
+
+
+func _open_gate(index: int) -> void:
+	if index < 0 or index >= gates.size():
+		return
+	var g: Dictionary = gates[index]
+	if bool(g["open"]):
+		return
+	g["open"] = true
+	var bars: Node3D = g["bars"]
+	var t := create_tween()
+	t.tween_property(bars, "position:y", 6.2, 2.4).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+
+
+func gates_open() -> int:
+	var n := 0
+	for g in gates:
+		if bool(g["open"]):
+			n += 1
+	return n
+
+
+func build_dressing() -> Dictionary:
+	return zones_node.build() if zones_node != null else {}
 
 
 func _define_zones() -> void:
 	zones = [
-		{"name": "start", "center": Vector3(40, 0, 20), "count": 5, "radius": 12.0, "spawned": 0},
-		{"name": "exploration", "center": Vector3(96, 0, 18), "count": 12, "radius": 15.0, "spawned": 0},
-		{"name": "forest_ruins", "center": Vector3(96, 0, -46), "count": 15, "radius": 16.0, "spawned": 0},
-		{"name": "corridors", "center": Vector3(-16, 0, -46), "count": 12, "radius": 14.0, "spawned": 0},
-		{"name": "pre_boss", "center": Vector3(-16, 0, 88), "count": 16, "radius": 16.0, "spawned": 0},
-		{"name": "boss_guards", "center": Vector3(40, 0, 106), "count": 10, "radius": 12.0, "spawned": 0},
+		{"name": "village", "center": Vector3(40, 0, 20), "count": 5, "radius": 12.0, "spawned": 0, "kills": 0},
+		{"name": "ruins", "center": Vector3(96, 0, 18), "count": 12, "radius": 15.0, "spawned": 0, "kills": 0},
+		{"name": "forest", "center": Vector3(96, 0, -46), "count": 15, "radius": 16.0, "spawned": 0, "kills": 0},
+		{"name": "corridors", "center": Vector3(-16, 0, -46), "count": 12, "radius": 14.0, "spawned": 0, "kills": 0},
+		{"name": "fort", "center": Vector3(-16, 0, 88), "count": 16, "radius": 16.0, "spawned": 0, "kills": 0},
+		{"name": "boss_gate", "center": Vector3(40, 0, 106), "count": 10, "radius": 12.0, "spawned": 0, "kills": 0},
 	]
 
 
@@ -105,10 +169,20 @@ func _spawn(zone_index: int) -> void:
 		e.player = player
 		add_child(e)
 	e.set_meta("zone", zone_index)
+	e.defeated.connect(_on_enemy_defeated.bind(zone_index, e))
 	e.reset_for_spawn(spot)
 	live.append(e)
 	z["spawned"] = int(z["spawned"]) + 1
 	spawned_total += 1
+
+
+func _on_enemy_defeated(zone_index: int, e: RaadEnemy) -> void:
+	var z: Dictionary = zones[zone_index]
+	z["kills"] = int(z["kills"]) + 1
+	e.retire()
+	if int(z["kills"]) >= int(z["count"]):
+		# the zone is cleared: the gate in front of it lifts, in the same world, no loading screen
+		_open_gate(zone_index)
 
 
 func _release_zone(zone_index: int) -> void:
@@ -164,7 +238,7 @@ func problems() -> Array:
 func summary() -> String:
 	var names := []
 	for z in zones:
-		names.append("%s=%d" % [z["name"], int(z["count"])])
-	return "map=%.0fm2 zones=%d target=%d active_cap=%d per_zone=%d spawned=%d live=%d pool=%d [%s]" % [
+		names.append("%s=%d/%d" % [z["name"], int(z["kills"]), int(z["count"])])
+	return "map=%.0fm2 zones=%d target=%d active_cap=%d per_zone=%d spawned=%d live=%d pool=%d gates=%d/%d [%s]" % [
 		MAP_SIZE * MAP_SIZE, zones.size(), target_total(), MAX_ACTIVE, MAX_PER_ZONE,
-		spawned_total, live.size(), pool.size(), ", ".join(names)]
+		spawned_total, live.size(), pool.size(), gates_open(), gates.size(), ", ".join(names)]

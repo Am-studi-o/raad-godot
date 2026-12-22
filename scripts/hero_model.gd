@@ -159,6 +159,9 @@ func _tune_materials() -> void:
 			m.metallic = 0.0
 			m.metallic_specular = 0.35
 			m.roughness = 0.72
+			# the export's texture is very dark; lift it so the hero reads against the dusk
+			m.albedo_color = m.albedo_color * 1.45
+			m.emission_enabled = false
 			mi.set_surface_override_material(i, m)
 
 

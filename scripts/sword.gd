@@ -27,7 +27,7 @@ func build() -> void:
 
 	var blade := MeshInstance3D.new()
 	var blade_mesh := BoxMesh.new()
-	blade_mesh.size = Vector3(0.07, 1.02, 0.012)
+	blade_mesh.size = Vector3(0.13, 1.02, 0.028)
 	blade.mesh = blade_mesh
 	blade.material_override = steel
 	blade.position = Vector3(0, 0.72, 0)
@@ -35,7 +35,7 @@ func build() -> void:
 
 	var tip := MeshInstance3D.new()
 	var tip_mesh := BoxMesh.new()
-	tip_mesh.size = Vector3(0.045, 0.16, 0.012)
+	tip_mesh.size = Vector3(0.09, 0.20, 0.028)
 	tip.mesh = tip_mesh
 	tip.material_override = steel
 	tip.position = Vector3(0, 1.3, 0)
@@ -44,7 +44,7 @@ func build() -> void:
 
 	var guard := MeshInstance3D.new()
 	var guard_mesh := BoxMesh.new()
-	guard_mesh.size = Vector3(0.3, 0.05, 0.05)
+	guard_mesh.size = Vector3(0.34, 0.07, 0.07)
 	guard.mesh = guard_mesh
 	guard.material_override = dark
 	guard.position = Vector3(0, 0.2, 0)
@@ -52,7 +52,7 @@ func build() -> void:
 
 	var grip := MeshInstance3D.new()
 	var grip_mesh := BoxMesh.new()
-	grip_mesh.size = Vector3(0.05, 0.2, 0.05)
+	grip_mesh.size = Vector3(0.07, 0.22, 0.07)
 	grip.mesh = grip_mesh
 	grip.material_override = dark
 	grip.position = Vector3(0, 0.08, 0)

@@ -1,0 +1,110 @@
+class_name RaadFire
+extends Node3D
+## Fire that reads as fire: moving flame, smoke, sparks, and a light that flickers.
+## GPUParticles3D so it stays cheap on a phone: a flame is 24 particles, smoke 12, sparks 8.
+## RaadFireBudget keeps only a handful running, so the cost never stacks up.
+
+static var all: Array = []
+
+var size := 1.0
+var light: OmniLight3D
+var flames: GPUParticles3D
+var smoke: GPUParticles3D
+var sparks: GPUParticles3D
+var _t := 0.0
+var _seed := 0.0
+
+
+static func spawn(parent: Node3D, pos: Vector3, scale_factor := 1.0) -> RaadFire:
+	var f := RaadFire.new()
+	f.size = scale_factor
+	f.position = pos
+	parent.add_child(f)
+	f.build()
+	all.append(f)
+	return f
+
+
+func build() -> void:
+	_seed = randf() * 10.0
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.42, 0.42)
+	flames = _puffs(24, 0.75, quad, Color(1.0, 0.62, 0.18), Color(0.95, 0.22, 0.05), 0.55, true)
+	add_child(flames)
+
+	var smoke_quad := QuadMesh.new()
+	smoke_quad.size = Vector2(1.1, 1.1)
+	smoke = _puffs(12, 2.6, smoke_quad, Color(0.16, 0.15, 0.15, 0.5), Color(0.05, 0.05, 0.06, 0.0), 0.9, false)
+	add_child(smoke)
+
+	var spark_quad := QuadMesh.new()
+	spark_quad.size = Vector2(0.07, 0.07)
+	sparks = _puffs(8, 1.4, spark_quad, Color(1.0, 0.85, 0.45), Color(1.0, 0.35, 0.05), 2.2, true)
+	add_child(sparks)
+
+	light = OmniLight3D.new()
+	light.light_color = Color(1.0, 0.55, 0.22)
+	light.light_energy = 0.75 * size
+	light.omni_range = 8.0 * size
+	light.shadow_enabled = false
+	light.position = Vector3(0, 1.1 * size, 0)
+	add_child(light)
+
+
+func _puffs(amount: int, life: float, mesh: Mesh, start: Color, end: Color, rise: float, additive: bool) -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.amount = amount
+	p.lifetime = life
+	p.preprocess = life
+	p.local_coords = false
+	p.emitting = true
+	p.draw_pass_1 = mesh
+
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD if additive else BaseMaterial3D.BLEND_MODE_MIX
+	mat.albedo_color = Color(1, 1, 1, 0.62 if additive else 0.5)
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.vertex_color_use_as_albedo = true
+	mat.disable_receive_shadows = true
+	mesh.surface_set_material(0, mat)
+
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = 0.45 * size
+	pm.direction = Vector3(0, 1, 0)
+	pm.spread = 18.0
+	pm.initial_velocity_min = rise * 0.4 * size
+	pm.initial_velocity_max = rise * size
+	pm.gravity = Vector3(0, 1.0, 0)
+	pm.scale_min = 0.5 * size
+	pm.scale_max = 0.95 * size
+	var ramp := Gradient.new()
+	ramp.set_color(0, start)
+	ramp.set_color(1, end)
+	var tex := GradientTexture1D.new()
+	tex.gradient = ramp
+	pm.color_ramp = tex
+	pm.damping_min = 0.4
+	pm.damping_max = 1.2
+	p.process_material = pm
+	return p
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	if light == null:
+		return
+	var f := 0.78 + 0.16 * sin(_t * 9.3 + _seed) + 0.10 * sin(_t * 21.7 + _seed * 2.0)
+	light.light_energy = 0.75 * size * f
+	light.omni_range = (7.4 + 1.2 * sin(_t * 5.1 + _seed)) * size
+
+
+func set_burning(on: bool) -> void:
+	for p in [flames, smoke, sparks]:
+		if p != null:
+			p.emitting = on
+			p.visible = on
+	if light != null:
+		light.visible = on

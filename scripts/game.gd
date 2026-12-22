@@ -10,6 +10,8 @@ var player: RaadPlayer
 var rig: RaadCameraRig
 var enemy: RaadEnemy
 var stage: RaadStage
+var _dressing := {}
+var fires := 0
 var _focus_tick := 0.0
 var hud: RaadHud
 
@@ -31,19 +33,23 @@ func _environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.22, 0.40, 0.72)
-	sky_mat.sky_horizon_color = Color(0.78, 0.80, 0.78)
-	sky_mat.ground_bottom_color = Color(0.20, 0.19, 0.17)
-	sky_mat.ground_horizon_color = Color(0.55, 0.55, 0.50)
+	# dusk over a burning village: deep blue overhead, a hot orange band on the horizon
+	sky_mat.sky_top_color = Color(0.05, 0.06, 0.16)
+	sky_mat.sky_horizon_color = Color(0.92, 0.42, 0.16)
+	sky_mat.ground_bottom_color = Color(0.04, 0.03, 0.04)
+	sky_mat.ground_horizon_color = Color(0.30, 0.17, 0.12)
 	sky.sky_material = sky_mat
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.30
+	env.ambient_light_energy = 0.22
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 0.62
+	env.tonemap_exposure = 0.60
+	env.glow_enabled = true
+	env.glow_intensity = 0.22
+	env.glow_bloom = 0.02
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.68, 0.72, 0.78)
-	env.fog_density = 0.0016
+	env.fog_light_color = Color(0.20, 0.21, 0.30)
+	env.fog_density = 0.0030
 
 	var world_env := WorldEnvironment.new()
 	world_env.name = "WorldEnvironment"
@@ -52,20 +58,29 @@ func _environment() -> void:
 
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
-	sun.light_color = Color(1.0, 0.95, 0.86)
-	sun.light_energy = 1.15
-	sun.rotation = Vector3(deg_to_rad(-38.0), deg_to_rad(-40.0), 0.0)
+	sun.light_color = Color(1.0, 0.68, 0.44)
+	sun.light_energy = 0.50
+	sun.rotation = Vector3(deg_to_rad(-12.0), deg_to_rad(-40.0), 0.0)
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 70.0
 	add_child(sun)
 
 	var fill := DirectionalLight3D.new()
 	fill.name = "Fill"
-	fill.light_color = Color(0.55, 0.68, 0.95)
-	fill.light_energy = 0.18
+	fill.light_color = Color(0.30, 0.42, 0.85)
+	fill.light_energy = 0.85
 	fill.rotation = Vector3(deg_to_rad(-18.0), deg_to_rad(140.0), 0.0)
 	fill.shadow_enabled = false
 	add_child(fill)
+
+	# rim light from behind: the hero has to read as the brightest figure on screen
+	var rim := DirectionalLight3D.new()
+	rim.name = "Rim"
+	rim.light_color = Color(0.66, 0.78, 1.0)
+	rim.light_energy = 0.75
+	rim.rotation = Vector3(deg_to_rad(-22.0), deg_to_rad(150.0), 0.0)
+	rim.shadow_enabled = false
+	add_child(rim)
 
 
 func _build_world() -> void:
@@ -91,10 +106,14 @@ func _build_world() -> void:
 	stage.name = "Stage"
 	add_child(stage)
 	stage.setup(player)
+	_dressing = stage.build_dressing()
+
+	_light_the_fires()
 
 	hud = RaadHud.new()
 	hud.name = "HUD"
 	add_child(hud)
+	hud.stage = stage
 	hud.bind(player, null)
 
 
@@ -110,6 +129,34 @@ func _process(delta: float) -> void:
 		hud.bind(player, enemy)
 
 
+## Burning houses in the start zone plus torches down the street: five houses alight, two fires each
+## (ground and roof line), and six torches. The budget node only runs the four nearest at a time.
+func _light_the_fires() -> void:
+	var houses := []
+	for c in village.find_children("Collider_HouseReal*", "StaticBody3D", true, false):
+		houses.append(c)
+	var here := player.global_position
+	houses.sort_custom(func(a, b): return a.global_position.distance_to(here) < b.global_position.distance_to(here))
+	var lit := 0
+	for h in houses:
+		if lit >= 5:
+			break
+		var p: Vector3 = h.global_position
+		if p.distance_to(here) < 6.0:
+			continue
+		RaadFire.spawn(self, p + Vector3(0.0, 0.6, 0.0), 1.0)
+		RaadFire.spawn(self, p + Vector3(0.0, 3.6, 0.0), 1.5)
+		lit += 1
+	for i in 6:
+		var along := 8.0 + i * 7.0
+		var side := 3.6 if i % 2 == 0 else -3.6
+		RaadFire.spawn(self, here + Vector3(side, 0.3, -along), 0.55)
+	fires = RaadFire.all.size()
+	var budget := RaadFireBudget.new()
+	budget.name = "FireBudget"
+	add_child(budget)
+
+
 func _report() -> void:
 	print("[RAAD-GODOT] engine=%s renderer=%s" % [Engine.get_version_info()["string"], ProjectSettings.get_setting("rendering/renderer/rendering_method")])
 	print("[RAAD-GODOT] village=houses=%d props=%d landmarks=%d colliders=%d" % [
@@ -118,9 +165,9 @@ func _report() -> void:
 	var bars := 0
 	var buttons := 0
 	if hud != null:
-		for n in hud.find_children("*", "ColorRect", true, false):
+		for n in hud.find_children("Bar*", "TextureRect", true, false):
 			bars += 1
-		for n in hud.find_children("Btn_*", "Button", true, false):
+		for n in hud.find_children("Btn_*", "", true, false):
 			buttons += 1
 	print("[RAAD-GODOT] hud=present bars=%d buttons=%d" % [bars, buttons])
 	var sockets := 0
@@ -130,6 +177,8 @@ func _report() -> void:
 	print("[RAAD-GODOT] player=present sword=%s sockets=%d" % [
 		"back" if (player != null and player.sword != null and not player.sword.drawn) else "unknown", sockets])
 	print("[RAAD-GODOT] enemy=present hp=%d" % int(RaadSpec.ENEMY_HIT_POINTS))
+	print("[RAAD-GODOT] fire=sources=%d running_at_once=%d" % [fires, RaadFireBudget.LIMIT])
+	print("[RAAD-GODOT] zones=trees=%d rocks=%d walls=%d props=%d colliders=%d" % [int(_dressing.get("trees", 0)), int(_dressing.get("rocks", 0)), int(_dressing.get("walls", 0)), int(_dressing.get("props", 0)), int(_dressing.get("colliders", 0))])
 
 
 func _validate() -> void:
@@ -141,10 +190,12 @@ func _validate() -> void:
 	if hud == null:
 		problems.append("HUD missing")
 	else:
-		if hud.find_children("Btn_*", "Button", true, false).size() < 3:
+		if hud.find_children("Btn_*", "", true, false).size() < 6:
 			problems.append("HUD buttons missing")
-		if hud.find_children("*", "ColorRect", true, false).size() < 4:
+		if hud.find_children("Bar*", "TextureRect", true, false).size() < 2:
 			problems.append("HUD bars missing")
+		if hud.find_children("Stick*", "TextureRect", true, false).size() < 2:
+			problems.append("HUD stick missing")
 	if player == null:
 		problems.append("player missing")
 	elif player.sword == null:
@@ -232,10 +283,34 @@ func _aerial() -> void:
 
 
 func _shot(path: String) -> void:
+	if _arg("--gate") != "":
+		var gi := int(_arg("--gate"))
+		var g: Dictionary = stage.gates[clampi(gi, 0, stage.gates.size() - 1)]
+		var root: Node3D = g["root"]
+		var fwd := root.global_transform.basis.z
+		player.global_position = root.global_position - fwd * 12.0 + Vector3(0, 0.2, 0)
+		player.rotation.y = atan2(fwd.x, fwd.z)
+		rig.yaw = atan2(fwd.x, fwd.z)
+		print("[RAAD-GODOT] gate_cam player=%s gate=%s fwd=%s" % [str(player.global_position), str(root.global_position), str(fwd)])
+		await get_tree().create_timer(2.0).timeout
+		print("[RAAD-GODOT] gate=%d %s" % [gi, stage.summary()])
+		var im := get_viewport().get_texture().get_image()
+		var e2 := im.save_png(path)
+		print("[RAAD-GODOT] shot=%s err=%d" % [path, e2])
+		get_tree().quit(0 if e2 == OK else 1)
+		return
 	if _arg("--zone") != "":
 		# drop the player next to a spawn zone and give the stage time to fill it, so the shot shows
 		# real spawned enemies instead of an empty field
 		var zi := int(_arg("--zone"))
+		if zi == 0:
+			await get_tree().create_timer(3.0).timeout
+			print("[RAAD-GODOT] zone=start %s" % stage.summary())
+			var im0 := get_viewport().get_texture().get_image()
+			var er0 := im0.save_png(path)
+			print("[RAAD-GODOT] shot=%s err=%d" % [path, er0])
+			get_tree().quit(0 if er0 == OK else 1)
+			return
 		var z: Dictionary = stage.zones[clampi(zi, 0, stage.zones.size() - 1)]
 		var c: Vector3 = z["center"]
 		player.global_position = c + Vector3(0, 0.2, 16.0)
