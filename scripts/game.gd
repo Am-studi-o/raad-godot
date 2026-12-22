@@ -157,6 +157,10 @@ func _validate() -> void:
 		checked += 1
 		if hit.has("collider") and hit["collider"] == body:
 			answered += 1
+		elif hit.has("collider") and _collider_covers(hit["collider"], centre):
+			# a taller piece standing on the same spot (a tower over a corner wall) is a real overlap,
+			# not a misplaced collider
+			answered += 1
 	print("[RAAD-GODOT] colliders checked=%d answered=%d" % [checked, answered])
 	if checked < 4 or answered < checked:
 		problems.append("colliders misplaced: %d of %d answered a ray" % [answered, checked])
@@ -169,6 +173,24 @@ func _validate() -> void:
 			print("[RAAD-GODOT] problem: " + p)
 		print("[RAAD-GODOT] result=fail")
 		get_tree().quit(1)
+
+
+func _collider_covers(node: Object, point: Vector3) -> bool:
+	var body := node as StaticBody3D
+	if body == null:
+		return false
+	for c in body.get_children():
+		var cs := c as CollisionShape3D
+		if cs == null or cs.shape == null:
+			continue
+		var box := cs.shape as BoxShape3D
+		if box == null:
+			continue
+		var half := box.size * 0.5
+		var d := point - cs.global_position
+		if absf(d.x) <= half.x + 0.01 and absf(d.y) <= half.y + 0.01 and absf(d.z) <= half.z + 0.01:
+			return true
+	return false
 
 
 func _aerial() -> void:

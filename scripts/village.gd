@@ -131,23 +131,109 @@ func _build_square() -> void:
 # ---------------------------------------------------------------- rampart
 
 func _build_rampart() -> void:
-	# The village sits inside a stone rampart with one gate on the main street (x = -32, z = 0).
+	# Poly Haven "modular_fort_01" (CC0) for the wall, the towers and the gate, on the same perimeter
+	# the box rampart used: x -32..100, z -16..48, gate on the main street at x = -32.
 	var min_x := -32.0
 	var max_x := 100.0
 	var min_z := -16.0
 	var max_z := 48.0
+	var packed := load("res://assets/fort/modular_fort_01.gltf") as PackedScene
+	if packed == null:
+		push_warning("fort kit missing, falling back to box rampart")
+		_box_rampart(min_x, max_x, min_z, max_z)
+		return
+
+	var straight := _fort_piece(packed, "wall_thick_straight")
+	var corner := _fort_piece(packed, "wall_thick_corner")
+	var tower := _fort_piece(packed, "tower_round")
+	var gate := _fort_piece(packed, "wall_thin_gate")
+	if straight == null or corner == null:
+		push_warning("fort pieces missing, falling back to box rampart")
+		_box_rampart(min_x, max_x, min_z, max_z)
+		return
+
+	# south and north walls, 12 m segments
+	for z in [min_z, max_z]:
+		var x := min_x + 6.0
+		while x < max_x - 2.0:
+			_fort_place(straight, Vector3(x, 0, z), 0.0 if z == min_z else PI, 12.0)
+			x += 12.0
+	# east wall
+	var zz := min_z + 6.0
+	while zz < max_z - 2.0:
+		_fort_place(straight, Vector3(max_x, 0, zz), PI * 0.5, 12.0)
+		zz += 12.0
+	# west wall, leaving a gate gap at z = 0
+	zz = min_z + 6.0
+	while zz < max_z - 2.0:
+		if absf(zz) > 6.0:
+			_fort_place(straight, Vector3(min_x, 0, zz), -PI * 0.5, 12.0)
+		zz += 12.0
+	# corners
+	for cx in [min_x, max_x]:
+		for cz in [min_z, max_z]:
+			_fort_place(corner, Vector3(cx, 0, cz), 0.0, 12.0)
+	# towers at the corners and beside the gate
+	if tower != null:
+		for cx in [min_x, max_x]:
+			for cz in [min_z, max_z]:
+				_fort_place(tower, Vector3(cx, 0, cz), 0.0, 7.0)
+		_fort_place(tower, Vector3(min_x, 0, -7.0), 0.0, 7.0)
+		_fort_place(tower, Vector3(min_x, 0, 7.0), 0.0, 7.0)
+	# gate
+	if gate != null:
+		_fort_place(gate, Vector3(min_x, 0, 0), -PI * 0.5, 9.0)
+
+
+func _fort_piece(packed: PackedScene, name_part: String) -> Node3D:
+	var inst := packed.instantiate()
+	var found: Node3D = null
+	var stack := [inst]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is Node3D and name_part in String(n.name):
+			found = n
+			break
+		for c in n.get_children():
+			stack.append(c)
+	if found == null:
+		inst.queue_free()
+		return null
+	found.get_parent().remove_child(found)
+	inst.queue_free()
+	return found
+
+
+func _fort_place(piece: Node3D, pos: Vector3, yaw: float, target_len: float) -> void:
+	if piece == null:
+		return
+	var node := piece.duplicate() as Node3D
+	add_child(node)
+	node.rotation.y = yaw
+	var b := _measure(node)
+	var span := maxf(b.size.x, b.size.z)
+	if span > 0.01:
+		var f := target_len / span
+		if f > 0.01 and f < 20.0:
+			node.scale = Vector3.ONE * f
+	b = _measure(node)
+	node.position = Vector3(pos.x, -b.position.y, pos.z)
+	b = _measure(node, self)
+	var c := b.get_center()
+	var sz := b.size
+	sz.y = maxf(sz.y, 0.2)
+	_add_box_collider(self, AABB(c - sz * 0.5, sz), "Collider_Fort")
+	props += 1
+
+
+func _box_rampart(min_x: float, max_x: float, min_z: float, max_z: float) -> void:
 	var h := 5.5
 	var t := 1.4
 	_wall(Vector3((min_x + max_x) * 0.5, h * 0.5, min_z), Vector3(max_x - min_x, h, t), "RampartSouth")
 	_wall(Vector3((min_x + max_x) * 0.5, h * 0.5, max_z), Vector3(max_x - min_x, h, t), "RampartNorth")
 	_wall(Vector3(max_x, h * 0.5, (min_z + max_z) * 0.5), Vector3(t, h, max_z - min_z), "RampartEast")
-	# west wall, split around a 6 m gate at z = 0
 	_wall(Vector3(min_x, h * 0.5, (min_z - 3.0) * 0.5), Vector3(t, h, absf(min_z - 3.0)), "RampartWestA")
 	_wall(Vector3(min_x, h * 0.5, (max_z + 3.0) * 0.5), Vector3(t, h, absf(max_z - 3.0)), "RampartWestB")
-	# gate posts
-	_wall(Vector3(min_x, 3.5, -3.6), Vector3(2.4, 7.0, 1.2), "GatePostA")
-	_wall(Vector3(min_x, 3.5, 3.6), Vector3(2.4, 7.0, 1.2), "GatePostB")
-	_wall(Vector3(min_x, 7.2, 0.0), Vector3(2.4, 1.0, 8.4), "GateLintel")
 
 
 func _wall(pos: Vector3, size: Vector3, node_name: String) -> void:
