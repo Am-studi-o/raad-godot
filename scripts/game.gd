@@ -11,6 +11,7 @@ var rig: RaadCameraRig
 var enemy: RaadEnemy
 var stage: RaadStage
 var _dressing := {}
+var blockout: RaadBlockout
 var fires := 0
 var fire_spot := Vector3.ZERO
 var _focus_tick := 0.0
@@ -42,11 +43,16 @@ func _environment() -> void:
 	sky.sky_material = sky_mat
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.18
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.30, 0.32, 0.36)
+	env.ambient_light_energy = 0.65
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 0.86
+	env.tonemap_exposure = 1.0
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.12
+	env.adjustment_saturation = 0.82
 	env.glow_enabled = true
-	env.glow_intensity = 0.22
+	env.glow_intensity = 0.15
 	env.glow_bloom = 0.02
 	env.ssao_enabled = true
 	env.ssao_radius = 1.4
@@ -54,8 +60,8 @@ func _environment() -> void:
 	env.ssao_power = 1.6
 	env.ssao_light_affect = 0.2
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.20, 0.21, 0.30)
-	env.fog_density = 0.0024
+	env.fog_light_color = Color(0.22, 0.24, 0.27)
+	env.fog_density = 0.006
 
 	var world_env := WorldEnvironment.new()
 	world_env.name = "WorldEnvironment"
@@ -64,22 +70,22 @@ func _environment() -> void:
 
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
-	sun.light_color = Color(1.0, 0.68, 0.44)
-	sun.light_energy = 0.50
+	sun.light_color = Color(0.82, 0.78, 0.70)
+	sun.light_energy = 1.15
 	sun.rotation = Vector3(deg_to_rad(-12.0), deg_to_rad(-40.0), 0.0)
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.shadow_blur = 1.2
-	sun.shadow_bias = 0.02
+	sun.shadow_bias = 0.04
 	sun.shadow_normal_bias = 1.0
 	sun.light_angular_distance = 0.6
-	sun.directional_shadow_max_distance = 70.0
+	sun.directional_shadow_max_distance = 80.0
 	add_child(sun)
 
 	var fill := DirectionalLight3D.new()
 	fill.name = "Fill"
 	fill.light_color = Color(0.30, 0.42, 0.85)
-	fill.light_energy = 0.85
+	fill.light_energy = 0.35
 	fill.rotation = Vector3(deg_to_rad(-18.0), deg_to_rad(140.0), 0.0)
 	fill.shadow_enabled = false
 	add_child(fill)
@@ -94,7 +100,36 @@ func _environment() -> void:
 	add_child(rim)
 
 
+func _blockout_mode() -> bool:
+	return _arg("--blockout") != ""
+
+
+func _build_blockout() -> void:
+	blockout = RaadBlockout.new()
+	blockout.name = "Blockout"
+	add_child(blockout)
+	_built = blockout.build()
+	player = RaadPlayer.new()
+	player.name = "Player"
+	var start: Vector2 = RaadBlockout.PATH[0]
+	player.position = Vector3(start.x, 0.4, start.y)
+	add_child(player)
+	rig = RaadCameraRig.new()
+	rig.name = "CameraRig"
+	rig.target = player
+	rig.yaw = 0.0
+	add_child(rig)
+	player.camera_rig = rig
+	stage = RaadStage.new()
+	stage.name = "Stage"
+	add_child(stage)
+	stage.setup(player)
+
+
 func _build_world() -> void:
+	if _blockout_mode():
+		_build_blockout()
+		return
 	village = RaadVillage.new()
 	village.name = "Village"
 	add_child(village)
@@ -119,8 +154,9 @@ func _build_world() -> void:
 	stage.setup(player)
 	_dressing = stage.build_dressing()
 
+	if _blockout_mode():
+		return
 	_light_the_fires()
-
 	hud = RaadHud.new()
 	hud.name = "HUD"
 	add_child(hud)
@@ -305,7 +341,71 @@ func _aerial() -> void:
 	cam.current = true
 
 
+func _walk_test() -> void:
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var space := get_world_3d().direct_space_state
+	var blocked := 0
+	var samples := 0
+	var worst_step := 0.0
+	var last_h := 0.0
+	for i in RaadBlockout.PATH.size() - 1:
+		var a: Vector2 = RaadBlockout.PATH[i]
+		var b: Vector2 = RaadBlockout.PATH[i + 1]
+		var dist := a.distance_to(b)
+		var steps := maxi(1, int(ceil(dist / 2.0)))
+		for k in steps + 1:
+			var t := float(k) / float(steps)
+			var p := a.lerp(b, t)
+			samples += 1
+			var from := Vector3(p.x, 30.0, p.y)
+			var to := Vector3(p.x, -6.0, p.y)
+			var ray := PhysicsRayQueryParameters3D.create(from, to)
+			var hit := space.intersect_ray(ray)
+			var ground := 0.0
+			if hit.is_empty():
+				blocked += 1
+				continue
+			ground = hit["position"].y
+			if k > 0:
+				worst_step = maxf(worst_step, absf(ground - last_h))
+			last_h = ground
+			var q := PhysicsShapeQueryParameters3D.new()
+			var cap := CapsuleShape3D.new()
+			cap.radius = 0.45
+			cap.height = 1.8
+			q.shape = cap
+			q.transform = Transform3D(Basis(), Vector3(p.x, ground + 1.0, p.y))
+			var hits := space.intersect_shape(q, 4)
+			for h in hits:
+				var c = h.get("collider")
+				if c is StaticBody3D:
+					blocked += 1
+					break
+	print("[RAAD-GODOT] walktest samples=%d blocked=%d worst_step=%.2f path=%.0fm" % [samples, blocked, worst_step, blockout.path_length()])
+	print("[RAAD-GODOT] walktest result=%s" % ("ok" if blocked == 0 and worst_step < 1.2 else "problems"))
+
+
 func _shot(path: String) -> void:
+	if _blockout_mode():
+		await get_tree().create_timer(0.6).timeout
+		if _arg("--topdown") != "":
+			var cam := Camera3D.new()
+			cam.fov = 55.0
+			cam.far = 800.0
+			add_child(cam)
+			cam.global_position = Vector3(100.0, 235.0, 100.0)
+			cam.look_at(Vector3(100.0, 0.0, 100.0), Vector3.UP)
+			cam.current = true
+		if _arg("--walktest") != "":
+			await _walk_test()
+		await get_tree().create_timer(0.8).timeout
+		var imb := get_viewport().get_texture().get_image()
+		var eb := imb.save_png(path)
+		print("[RAAD-GODOT] blockout=%s path=%.0fm colliders=%d markers=%d" % [path, blockout.path_length(), int(_built.get("colliders", 0)), int(_built.get("markers", 0))])
+		print("[RAAD-GODOT] shot=%s err=%d" % [path, eb])
+		get_tree().quit(0 if eb == OK else 1)
+		return
 	if _arg("--fire") != "":
 		# stand the player back from a burning house and look straight at it
 		var spot := fire_spot
