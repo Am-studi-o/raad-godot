@@ -127,6 +127,20 @@ func _button(key: String, icon: String, mm: float) -> void:
 	_nodes[key] = holder
 
 
+## Which build is on screen: the user and the art director both need to know they are looking at
+## the same thing. Bumped with every pushed commit.
+const BUILD_TAG := "d88ccdf"
+
+
+func _build_tag() -> void:
+	var l := _label("build " + BUILD_TAG, 13, Color(0.62, 0.66, 0.72))
+	l.name = "BuildTag"
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	l.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	l.position = Vector2(get_viewport().get_visible_rect().size.x - 110.0, get_viewport().get_visible_rect().size.y - 24.0)
+	l.size = Vector2(100, 16)
+
+
 func _label(text: String, size: int, color: Color) -> Label:
 	var l := Label.new()
 	l.text = text
@@ -141,6 +155,7 @@ func _label(text: String, size: int, color: Color) -> Label:
 
 
 func _layout() -> void:
+	_build_tag()
 	var vp := get_viewport().get_visible_rect().size
 	if vp.y <= 1.0:
 		return
