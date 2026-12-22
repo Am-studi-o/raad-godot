@@ -6,6 +6,7 @@ extends Node3D
 const SHOT_DEFAULT := "user://shot.png"
 
 var village: RaadVillage
+var _veg: Dictionary = {}
 var player: RaadPlayer
 var rig: RaadCameraRig
 var enemy: RaadEnemy
@@ -230,6 +231,10 @@ func _build_world() -> void:
 	village.name = "Village"
 	add_child(village)
 	_built = village.build()
+	var veg: Node3D = preload("res://scripts/vegetation.gd").new()
+	veg.name = "Vegetation"
+	add_child(veg)
+	_veg = veg.build()
 
 	player = RaadPlayer.new()
 	player.name = "Player"
@@ -421,6 +426,9 @@ func _light_beams() -> void:
 
 func _report() -> void:
 	print("[RAAD-GODOT] engine=%s renderer=%s" % [Engine.get_version_info()["string"], ProjectSettings.get_setting("rendering/renderer/rendering_method")])
+	print("[RAAD-GODOT] veg=water=%s grass=%d shrubs=%d trees=%d rocks=%d" % [
+		_veg.get("water", false), int(_veg.get("grass", 0)), int(_veg.get("shrubs", 0)),
+		int(_veg.get("trees", 0)), int(_veg.get("rocks", 0))])
 	print("[RAAD-GODOT] village=houses=%d props=%d landmarks=%d colliders=%d" % [
 		int(_built.get("houses", 0)), int(_built.get("props", 0)),
 		int(_built.get("landmarks", 0)), int(_built.get("colliders", 0))])
