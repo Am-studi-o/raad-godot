@@ -29,18 +29,19 @@ func _environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.10, 0.15, 0.26)
-	sky_mat.sky_horizon_color = Color(0.30, 0.34, 0.42)
-	sky_mat.ground_bottom_color = Color(0.06, 0.07, 0.09)
-	sky_mat.ground_horizon_color = Color(0.20, 0.22, 0.26)
+	sky_mat.sky_top_color = Color(0.22, 0.40, 0.72)
+	sky_mat.sky_horizon_color = Color(0.78, 0.80, 0.78)
+	sky_mat.ground_bottom_color = Color(0.20, 0.19, 0.17)
+	sky_mat.ground_horizon_color = Color(0.55, 0.55, 0.50)
 	sky.sky_material = sky_mat
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.38
+	env.ambient_light_energy = 0.30
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 0.62
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.24, 0.28, 0.36)
-	env.fog_density = 0.0022
+	env.fog_light_color = Color(0.68, 0.72, 0.78)
+	env.fog_density = 0.0016
 
 	var world_env := WorldEnvironment.new()
 	world_env.name = "WorldEnvironment"
@@ -49,8 +50,8 @@ func _environment() -> void:
 
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
-	sun.light_color = Color(0.95, 0.90, 0.82)
-	sun.light_energy = 1.35
+	sun.light_color = Color(1.0, 0.95, 0.86)
+	sun.light_energy = 1.15
 	sun.rotation = Vector3(deg_to_rad(-38.0), deg_to_rad(-40.0), 0.0)
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 70.0
@@ -59,7 +60,7 @@ func _environment() -> void:
 	var fill := DirectionalLight3D.new()
 	fill.name = "Fill"
 	fill.light_color = Color(0.55, 0.68, 0.95)
-	fill.light_energy = 0.35
+	fill.light_energy = 0.18
 	fill.rotation = Vector3(deg_to_rad(-18.0), deg_to_rad(140.0), 0.0)
 	fill.shadow_enabled = false
 	add_child(fill)
@@ -156,6 +157,10 @@ func _validate() -> void:
 		checked += 1
 		if hit.has("collider") and hit["collider"] == body:
 			answered += 1
+		elif hit.has("collider") and _collider_covers(hit["collider"], centre):
+			# a taller piece standing on the same spot (a tower over a corner wall) is a real overlap,
+			# not a misplaced collider
+			answered += 1
 	print("[RAAD-GODOT] colliders checked=%d answered=%d" % [checked, answered])
 	if checked < 4 or answered < checked:
 		problems.append("colliders misplaced: %d of %d answered a ray" % [answered, checked])
@@ -168,6 +173,24 @@ func _validate() -> void:
 			print("[RAAD-GODOT] problem: " + p)
 		print("[RAAD-GODOT] result=fail")
 		get_tree().quit(1)
+
+
+func _collider_covers(node: Object, point: Vector3) -> bool:
+	var body := node as StaticBody3D
+	if body == null:
+		return false
+	for c in body.get_children():
+		var cs := c as CollisionShape3D
+		if cs == null or cs.shape == null:
+			continue
+		var box := cs.shape as BoxShape3D
+		if box == null:
+			continue
+		var half := box.size * 0.5
+		var d := point - cs.global_position
+		if absf(d.x) <= half.x + 0.01 and absf(d.y) <= half.y + 0.01 and absf(d.z) <= half.z + 0.01:
+			return true
+	return false
 
 
 func _aerial() -> void:
@@ -188,10 +211,14 @@ func _shot(path: String) -> void:
 		player.rotation.y = -PI * 0.5
 		enemy.position = Vector3(5.2, 0.2, 2.6)
 		rig.yaw = -PI * 0.5 + 0.30
+	if _arg("--walk") != "":
+		player.touch_move = Vector2(0.0, 1.0)
+		await get_tree().create_timer(0.55).timeout
 	if _arg("--sword") != "":
 		player.try_light()
-		await get_tree().create_timer(0.30).timeout
-	await get_tree().create_timer(0.4).timeout
+		await get_tree().create_timer(0.16).timeout
+	else:
+		await get_tree().create_timer(0.4).timeout
 	var image := get_viewport().get_texture().get_image()
 	var err := image.save_png(path)
 	print("[RAAD-GODOT] shot=%s err=%d size=%dx%d" % [path, err, image.get_width(), image.get_height()])

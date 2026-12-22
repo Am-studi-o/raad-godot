@@ -44,7 +44,7 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 
-	_label(root, "RAAD  -  STAGE 1  -  VILLAGE", Vector2(REF.x * 0.5 - 210, 18), 22, Color(0.86, 0.83, 0.76))
+	_label(root, "RAAD  -  STAGE 1  -  VILLAGE", Vector2(REF.x * 0.5 - 210, 18), 22, Color(0.10, 0.10, 0.12))
 
 	# health: a pale bar behind that drains slowly so the player sees what a hit took
 	var hp_back := _rect(root, Vector2(60, 60), Vector2(520, 34), Color(0, 0, 0, 0.35))
@@ -58,10 +58,10 @@ func _ready() -> void:
 	_button(root, "Btn_Jump", "JUMP", Vector2(955, 585), Vector2(95, 95), Color(0.20, 0.24, 0.30, 0.8))
 	_button(root, "Btn_Dodge", "DODGE", Vector2(830, 585), Vector2(95, 95), Color(0.20, 0.24, 0.30, 0.8))
 
-	_enemy_label = _label(root, "ENEMY 30/30", Vector2(REF.x - 250, 60), 18, Color(0.9, 0.7, 0.66))
-	_state_label = _label(root, "idle", Vector2(60, 140), 16, Color(0.75, 0.75, 0.7))
+	_enemy_label = _label(root, "ENEMY 30/30", Vector2(REF.x - 250, 60), 18, Color(0.32, 0.10, 0.09))
+	_state_label = _label(root, "idle", Vector2(60, 140), 16, Color(0.12, 0.12, 0.14))
 	_label(root, "WASD move   Shift sprint   J light   K heavy   Space jump   Q dodge   right-drag look",
-		Vector2(60, REF.y - 34), 14, Color(0.65, 0.65, 0.6))
+		Vector2(60, REF.y - 34), 14, Color(0.10, 0.10, 0.12))
 
 	_joy_base = _circle(root, 190, Color(1, 1, 1, 0.10))
 	_joy_base.position = Vector2(120, REF.y - 300)
