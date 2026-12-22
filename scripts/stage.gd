@@ -33,6 +33,9 @@ var zones_node: RaadZones
 func setup(p: RaadPlayer) -> void:
 	player = p
 	_define_zones()
+	# the village zone is wherever the player starts, so the first fight is never out of range
+	if p != null:
+		zones[0]["center"] = Vector3(p.global_position.x, 0.0, p.global_position.z)
 	_build_gates()
 	zones_node = RaadZones.new()
 	zones_node.name = "ZoneDressing"
