@@ -83,7 +83,7 @@ func _build_ground() -> void:
 	var mi := MeshInstance3D.new()
 	mi.name = "Ground"
 	mi.mesh = plane
-	mi.material_override = _ground_material()
+	mi.material_override = RaadBuildings.pbr("grass_ground", Vector2(70, 70))
 	mi.position = Vector3(RaadSpec.GROUND_CENTER.x, 0.0, RaadSpec.GROUND_CENTER.z)
 	add_child(mi)
 	var body := StaticBody3D.new()
@@ -111,7 +111,7 @@ func _build_streets() -> void:
 		var mi := MeshInstance3D.new()
 		mi.name = "Street_" + str(s["name"]).replace(" ", "_")
 		mi.mesh = plane
-		mi.material_override = _mat_dirt
+		mi.material_override = RaadBuildings.pbr("cobblestone_05", Vector2(2.0, length * 0.35))
 		mi.position = Vector3(mid.x, 0.02, mid.z)
 		mi.rotation.y = atan2(d.x, d.z)
 		add_child(mi)
@@ -123,7 +123,7 @@ func _build_square() -> void:
 	var mi := MeshInstance3D.new()
 	mi.name = "Square"
 	mi.mesh = plane
-	mi.material_override = _mat_dirt
+	mi.material_override = RaadBuildings.pbr("cobblestone_05", Vector2(10, 10))
 	mi.position = Vector3(RaadSpec.SQUARE_CENTER.x, 0.03, RaadSpec.SQUARE_CENTER.z)
 	add_child(mi)
 
@@ -155,7 +155,7 @@ func _wall(pos: Vector3, size: Vector3, node_name: String) -> void:
 	var box := BoxMesh.new()
 	box.size = size
 	mi.mesh = box
-	mi.material_override = _mat_stone
+	mi.material_override = RaadBuildings.pbr("old_stone_wall", Vector2(size.x * 0.4, size.y * 0.4))
 	mi.name = node_name
 	mi.position = pos
 	add_child(mi)
@@ -303,9 +303,16 @@ func _build_houses() -> void:
 			var skip := _in_pocket(p.x, p.z, RaadSpec.POCKET_CLEARANCE) 				or _in_square(p.x, p.z, 2.0) 				or _vertical_street_near(p.x, p.z, 4.0) 				or _near_landmark(p.x, p.z, 5.0)
 			if not skip:
 				var yaw := 0.0 if (band_index + k) % 2 == 0 else PI
-				var piece: String = RaadSpec.HOUSE_PIECES[(houses + k) % RaadSpec.HOUSE_PIECES.size()]
-				if _place(piece, p, yaw, 7.6, 6.2, true) != null:
-					houses += 1
+				var house := RaadBuildings.house(7.0 + float((houses + k) % 3) * 0.6, 5.8, houses * 37 + k)
+				add_child(house)
+				house.rotation.y = yaw
+				house.position = p
+				var wb := _measure(house, self)
+				var c := wb.get_center()
+				var sz2 := wb.size
+				sz2.y = maxf(sz2.y, 0.2)
+				_add_box_collider(self, AABB(c - sz2 * 0.5, sz2), "Collider_HouseReal")
+				houses += 1
 			x += 9.4
 			k += 1
 		band_index += 1
