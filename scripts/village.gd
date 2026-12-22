@@ -367,6 +367,8 @@ func _place(name: String, pos: Vector3, yaw: float, fit_x: float, fit_z: float, 
 	node.rotation.y = yaw
 	if CLOTH.has(name):
 		_matte_cloth(node)
+	else:
+		_cool_stone(node)
 	var bounds := _local_box(node)
 	if bounds.size.x < 0.001 or bounds.size.z < 0.001:
 		node.queue_free()
@@ -404,6 +406,28 @@ func _clamp_fit(node: Node3D, fit_x: float, fit_z: float) -> float:
 ## Cloth and sacks must not read as metal: the kit shares a few materials, so the fabric pieces are
 ## forced matte wherever they are placed.
 const CLOTH := ["Bag", "Bags", "Package_1", "Package_2", "Hay", "Cart", "MarketStand_1", "MarketStand_2"]
+
+
+## The kit arrives in warm brown stone. Fantasy reads cold: shift every kit material toward a
+## blue-grey and keep it matte, without touching the geometry.
+func _cool_stone(root: Node) -> void:
+	for mi in _mesh_instances(root):
+		var mmi := mi as MeshInstance3D
+		var src := mmi.get_active_material(0)
+		if src == null:
+			continue
+		var sm := src.duplicate() as StandardMaterial3D
+		if sm == null:
+			continue
+		var c := sm.albedo_color
+		var lum := c.get_luminance()
+		sm.albedo_color = Color(
+			lerpf(c.r, 0.45, 0.55) * lerpf(0.9, 1.0, lum),
+			lerpf(c.g, 0.47, 0.55) * lerpf(0.9, 1.0, lum),
+			lerpf(c.b, 0.52, 0.65) * lerpf(0.9, 1.0, lum), c.a)
+		sm.roughness = 0.95
+		sm.metallic = 0.0
+		mmi.material_override = sm
 
 
 func _matte_cloth(root: Node) -> void:
