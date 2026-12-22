@@ -138,16 +138,17 @@ func _build_rampart() -> void:
 	var max_x := 100.0
 	var min_z := -16.0
 	var max_z := 48.0
-	var packed := load("res://assets/fort/modular_fort_01.gltf") as PackedScene
+	var packed := load("res://assets/fantasy/stone_wall_towers.glb") as PackedScene
 	if packed == null:
 		push_warning("fort kit missing, falling back to box rampart")
 		_box_rampart(min_x, max_x, min_z, max_z)
 		return
 
-	var straight := _fort_piece(packed, "wall_thick_straight")
-	var corner := _fort_piece(packed, "wall_thick_corner")
-	var tower := _fort_piece(packed, "tower_round")
-	var gate := _fort_piece(packed, "wall_thin_gate")
+	# the fantasy wall ships as one scene, not named sub-pieces: tile the scene itself
+	var straight := packed.instantiate() as Node3D
+	var corner := packed.instantiate() as Node3D
+	var tower := packed.instantiate() as Node3D
+	var gate := packed.instantiate() as Node3D
 	if straight == null or corner == null:
 		push_warning("fort pieces missing, falling back to box rampart")
 		_box_rampart(min_x, max_x, min_z, max_z)
@@ -219,6 +220,7 @@ func _fort_place(piece: Node3D, pos: Vector3, yaw: float, target_len: float) -> 
 			node.scale = Vector3.ONE * f
 	b = _measure(node)
 	node.position = Vector3(pos.x, -b.position.y, pos.z)
+	_cool_stone(node)
 	b = _measure(node, self)
 	var c := b.get_center()
 	var sz := b.size
@@ -296,8 +298,8 @@ func _local_box(n: Node, xform: Transform3D = Transform3D.IDENTITY) -> AABB:
 
 func _kit_house(width: float, seed_value: int) -> Node3D:
 	var k := 1.0
-	var names := ["fantasy_house_01", "fantasy_house_02", "fantasy_house_03", "tower_house",
-		"fantasy_inn", "fantasy_house_01", "big_building", "fantasy_house_02"]
+	var names := ["fantasy_house_02", "fantasy_house_03", "tower_house", "big_building",
+		"fantasy_house_03", "fantasy_inn", "fantasy_house_02", "town_house"]
 	var base: String = names[seed_value % names.size()]
 	var file: String = base + ".glb"
 	var path := "res://assets/fantasy/" + file
@@ -447,6 +449,9 @@ func _matte_cloth(root: Node) -> void:
 		sm.roughness = 0.95
 		sm.metallic = 0.0
 		sm.metallic_specular = 0.15
+		# the kit's awnings are bright red and white; pull them down to dark wood and cloth
+		sm.albedo_color = Color(
+			sm.albedo_color.r * 0.55, sm.albedo_color.g * 0.48, sm.albedo_color.b * 0.44, sm.albedo_color.a)
 		mmi.material_override = sm
 
 
@@ -510,32 +515,43 @@ func _vertical_street_near(x: float, z: float, margin: float) -> bool:
 ## Houses fill the blocks between two street rows, one row deep - the same rule the Unity layout was
 ## built on ("13 m apart, 4 to 6.4 m streets, a 7 to 9 m block: one row of houses deep").
 func _build_houses() -> void:
+	# A town, not a grid: every lot gets its own width, height, yaw and set-back, and a few lots are
+	# left empty (yards, alleys, rubble) so the streets are not a checkerboard.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 424242
 	var rows := [0.0, 13.0, 26.0, 39.0]
 	var bands: Array = [-8.0, 6.5, 19.5, 32.5, 43.5]
-	var band_index := 0
-	for z in bands:
+	for band_index in bands.size():
+		var z: float = bands[band_index]
 		var x := -26.0
 		var k := 0
 		while x <= 88.0:
-			var p := Vector3(x, 0.0, float(z))
-			var skip := _in_pocket(p.x, p.z, RaadSpec.POCKET_CLEARANCE) 				or _in_square(p.x, p.z, 2.0) 				or _vertical_street_near(p.x, p.z, 4.0) 				or _near_landmark(p.x, p.z, 5.0)
+			var lot := rng.randf_range(6.2, 9.0)
+			var jx := rng.randf_range(-1.4, 1.4)
+			var jz := rng.randf_range(-1.2, 1.2)
+			var p := Vector3(x + lot * 0.5 + jx, 0.0, z + jz)
+			var skip := _in_pocket(p.x, p.z, RaadSpec.POCKET_CLEARANCE) \
+				or _in_square(p.x, p.z, 2.0) \
+				or _vertical_street_near(p.x, p.z, 4.0) \
+				or _near_landmark(p.x, p.z, 5.0) \
+				or rng.randf() < 0.08
 			if not skip:
-				var yaw := 0.0 if (band_index + k) % 2 == 0 else PI
-				var want := 7.0 + float((houses + k) % 3) * 0.6
+				var yaw := rng.randf_range(-0.18, 0.18) + (0.0 if (band_index + k) % 2 == 0 else PI)
+				var want := lot * rng.randf_range(0.78, 0.98)
 				var house := _kit_house(want, houses + k)
 				if house == null:
 					house = RaadBuildings.house(want, 5.8, houses * 37 + k)
 				add_child(house)
 				house.rotation.y = yaw
 				house.position = p
+				var grow := rng.randf_range(0.85, 1.3)
+				house.scale = Vector3(grow, rng.randf_range(0.95, 1.35), grow)
 				_force_tree(house)
-				# the collider follows the slot the house fills, not a measured box: the kit pieces
-				# carry their own pivots, and the slot is what the street grid was built on
 				var c := p + Vector3(0.0, 3.2, 0.0)
 				var sz2 := Vector3(want, 6.4, 5.8)
 				_add_box_collider(self, AABB(c - sz2 * 0.5, sz2), "Collider_HouseReal")
 				houses += 1
-			x += 9.4
+			x += lot + rng.randf_range(0.8, 2.4)
 			k += 1
 		band_index += 1
 

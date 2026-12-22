@@ -176,7 +176,7 @@ func _layout() -> void:
 	if vp.y > vp.x:
 		_scale *= 1.55
 	# never shrink the touch targets below a thumb
-	_scale = maxf(_scale, 0.42)
+	_scale = maxf(_scale, 0.42) * 0.65
 	var mm := 15.9 * _scale * UI_SCALE
 
 	var bar_w := 62.0 * mm * 0.70

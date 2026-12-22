@@ -87,6 +87,22 @@ func build() -> void:
 	sparks = _puffs(26, 1.5, spark_quad, Color(1.0, 0.92, 0.6), Color(1.0, 0.30, 0.04), 2.6, true)
 	add_child(sparks)
 
+	var stand := MeshInstance3D.new()
+	stand.name = "Brazier"
+	var bowl := CylinderMesh.new()
+	bowl.top_radius = 0.17 * size
+	bowl.bottom_radius = 0.09 * size
+	bowl.height = 0.22 * size
+	bowl.radial_segments = 10
+	stand.mesh = bowl
+	var smat := StandardMaterial3D.new()
+	smat.albedo_color = Color(0.16, 0.15, 0.15)
+	smat.roughness = 0.9
+	smat.metallic = 0.2
+	stand.material_override = smat
+	stand.position = Vector3(0.0, 0.02 * size, 0.0)
+	add_child(stand)
+
 	light = OmniLight3D.new()
 	light.light_color = Color(1.0, 0.55, 0.22)
 	light.light_energy = 2.4 * size
