@@ -232,6 +232,21 @@ func _aerial() -> void:
 
 
 func _shot(path: String) -> void:
+	if _arg("--zone") != "":
+		# drop the player next to a spawn zone and give the stage time to fill it, so the shot shows
+		# real spawned enemies instead of an empty field
+		var zi := int(_arg("--zone"))
+		var z: Dictionary = stage.zones[clampi(zi, 0, stage.zones.size() - 1)]
+		var c: Vector3 = z["center"]
+		player.global_position = c + Vector3(0, 0.2, 16.0)
+		rig.yaw = 0.0
+		await get_tree().create_timer(3.0).timeout
+		print("[RAAD-GODOT] zone=%s %s" % [z["name"], stage.summary()])
+		var img := get_viewport().get_texture().get_image()
+		var e := img.save_png(path)
+		print("[RAAD-GODOT] shot=%s err=%d" % [path, e])
+		get_tree().quit(0 if e == OK else 1)
+		return
 	if _arg("--aerial") != "":
 		_aerial()
 	await get_tree().create_timer(1.2).timeout

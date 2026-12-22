@@ -67,7 +67,12 @@ func _update() -> void:
 			_release_zone(i)
 			continue
 		if d <= ACTIVATE_RADIUS and int(z["spawned"]) < int(z["count"]):
-			if _alive_in(i) < MAX_PER_ZONE and live.size() < MAX_ACTIVE:
+			# fill a zone in about a second, not one body per half second
+			for _n in 3:
+				if int(z["spawned"]) >= int(z["count"]):
+					break
+				if _alive_in(i) >= MAX_PER_ZONE or live.size() >= MAX_ACTIVE:
+					break
 				_spawn(i)
 
 
