@@ -61,13 +61,18 @@ func bind(p: RaadPlayer, e: RaadEnemy) -> void:
 	player = p
 	enemy = e
 	if player != null:
-		player.health_changed.connect(_on_health)
-		player.stamina_changed.connect(_on_stamina)
-		player.state_changed.connect(_on_state)
+		# bind() can run more than once (stage re-binds the focus enemy); connect once only
+		if not player.health_changed.is_connected(_on_health):
+			player.health_changed.connect(_on_health)
+		if not player.stamina_changed.is_connected(_on_stamina):
+			player.stamina_changed.connect(_on_stamina)
+		if not player.state_changed.is_connected(_on_state):
+			player.state_changed.connect(_on_state)
 		_on_health(player.health, RaadSpec.PLAYER_MAX_HEALTH)
 		_on_stamina(player.stamina, RaadSpec.STAMINA_MAX)
 	if enemy != null:
-		enemy.health_changed.connect(_on_enemy_health)
+		if not enemy.health_changed.is_connected(_on_enemy_health):
+			enemy.health_changed.connect(_on_enemy_health)
 		_on_enemy_health(enemy.health, RaadSpec.ENEMY_HIT_POINTS)
 
 

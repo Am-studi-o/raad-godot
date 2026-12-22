@@ -371,6 +371,8 @@ func _report() -> void:
 			bars += 1
 		for n in hud.find_children("Btn_*", "", true, false):
 			buttons += 1
+	var tag := hud.find_child("BuildTag", true, false)
+	print("[RAAD-GODOT] hud_tag=%s" % ("present" if tag != null else "missing"))
 	print("[RAAD-GODOT] hud=present bars=%d buttons=%d" % [bars, buttons])
 	var sockets := 0
 	if player != null:
