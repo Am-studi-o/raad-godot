@@ -35,6 +35,11 @@ var _back_socket: Node3D
 var _swing_arm: Node3D
 var hero_model: RaadHeroModel
 
+# the sword is placed on the rig's bones every frame, so it moves with the hand and never floats
+const HAND_GRIP := Transform3D(Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0)), Vector3.ZERO)
+const BACK_CARRY := Transform3D(Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0)), Vector3(0.06, 0.12, 0.16))
+var _sword_follow := 0.0
+
 
 func _ready() -> void:
 	add_to_group("player")
@@ -154,6 +159,7 @@ func _physics_process(delta: float) -> void:
 		rotation.y = lerp_angle(rotation.y, yaw, clampf(RaadSpec.TURN_RATE * delta, 0.0, 1.0))
 
 	move_and_slide()
+	_update_sword_on_bones(delta)
 	if hero_model != null:
 		var speed_now := Vector2(velocity.x, velocity.z).length()
 		hero_model.animate(delta, speed_now, _state_name(), state_elapsed)
@@ -227,6 +233,22 @@ func _end_action() -> void:
 
 
 # ---------------------------------------------------------------- actions
+
+## Puts the sword on the rig: on the spine when it is sheathed, in the right hand when it is drawn,
+## blended over a tenth of a second so the draw reads as a draw.
+func _update_sword_on_bones(delta: float) -> void:
+	if sword == null or hero_model == null:
+		return
+	var hand := hero_model.bone("RightHand")
+	var spine := hero_model.bone("Spine2")
+	if hand == null or spine == null:
+		return
+	var wanted := 1.0 if sword.drawn else 0.0
+	_sword_follow = move_toward(_sword_follow, wanted, delta / 0.10)
+	var carry := spine.global_transform * BACK_CARRY
+	var grip := hand.global_transform * HAND_GRIP
+	sword.global_transform = carry.interpolate_with(grip, smoothstep(0.0, 1.0, _sword_follow))
+
 
 func _state_name() -> String:
 	match state:

@@ -17,6 +17,9 @@ var _windup := -1.0
 var _dead := false
 var _respawn := 0.0
 var _body_material: StandardMaterial3D
+var hero: RaadHeroModel
+var _anim_state := "idle"
+var _anim_time := 0.0
 var _hp_back: MeshInstance3D
 var _hp_fill: MeshInstance3D
 
@@ -37,31 +40,23 @@ func _build() -> void:
 	shape.position = Vector3(0, 0.92, 0)
 	add_child(shape)
 
-	_body_material = StandardMaterial3D.new()
-	_body_material.albedo_color = Color(0.34, 0.12, 0.12)
-	_body_material.roughness = 0.8
-
-	var torso := MeshInstance3D.new()
-	torso.name = "Torso"
-	var torso_mesh := CapsuleMesh.new()
-	torso_mesh.radius = 0.36
-	torso_mesh.height = 1.25
-	torso.mesh = torso_mesh
-	torso.material_override = _body_material
-	torso.position = Vector3(0, 0.95, 0)
-	add_child(torso)
-
-	var head_mat := StandardMaterial3D.new()
-	head_mat.albedo_color = Color(0.18, 0.17, 0.16)
-	head_mat.roughness = 0.9
-	var head := MeshInstance3D.new()
-	var head_mesh := SphereMesh.new()
-	head_mesh.radius = 0.19
-	head_mesh.height = 0.38
-	head.mesh = head_mesh
-	head.material_override = head_mat
-	head.position = Vector3(0, 1.72, 0)
-	add_child(head)
+	# the same rigged character as the player, tinted black so the two are not the same man on screen
+	hero = RaadHeroModel.new()
+	hero.name = "EnemyModel"
+	add_child(hero)
+	if not hero.build(RaadHeroModel.MODEL, Color(0.09, 0.09, 0.11, 1.0), 1.8, true):
+		hero.queue_free()
+		hero = null
+		_body_material = StandardMaterial3D.new()
+		_body_material.albedo_color = Color(0.34, 0.12, 0.12)
+		var torso := MeshInstance3D.new()
+		var torso_mesh := CapsuleMesh.new()
+		torso_mesh.radius = 0.36
+		torso_mesh.height = 1.25
+		torso.mesh = torso_mesh
+		torso.material_override = _body_material
+		torso.position = Vector3(0, 0.95, 0)
+		add_child(torso)
 
 	var blade_mat := StandardMaterial3D.new()
 	blade_mat.albedo_color = Color(0.55, 0.56, 0.58)
@@ -156,6 +151,15 @@ func _physics_process(delta: float) -> void:
 		velocity.y = -2.0
 
 	move_and_slide()
+	if hero != null:
+		_anim_time += delta
+		var st := "idle"
+		if _windup >= 0.0:
+			st = "light"
+			_anim_time = RaadSpec.ENEMY_ATTACK_WINDUP - _windup
+		elif _stun > 0.0:
+			st = "hitstun"
+		hero.animate(delta, Vector2(velocity.x, velocity.z).length(), st, _anim_time)
 
 
 func take_damage(amount: float, from: Vector3) -> void:

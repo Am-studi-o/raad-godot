@@ -193,6 +193,18 @@ func _collider_covers(node: Object, point: Vector3) -> bool:
 	return false
 
 
+## A close look at the head, to check the hood and the face shadow.
+func _head_shot() -> void:
+	player.rotation.y = 0.0
+	var cam := Camera3D.new()
+	cam.name = "HeadCamera"
+	cam.fov = 40.0
+	add_child(cam)
+	cam.global_position = player.global_position + Vector3(0.55, 1.78, -1.05)
+	cam.look_at(player.global_position + Vector3(0.0, 1.62, 0.0), Vector3.UP)
+	cam.current = true
+
+
 func _aerial() -> void:
 	var cam := Camera3D.new()
 	cam.name = "AerialCamera"
@@ -207,10 +219,14 @@ func _shot(path: String) -> void:
 	if _arg("--aerial") != "":
 		_aerial()
 	await get_tree().create_timer(1.2).timeout
-	if _arg("--aerial") == "":
+	if _arg("--aerial") == "" and _arg("--head") == "":
 		player.rotation.y = -PI * 0.5
 		enemy.position = Vector3(5.2, 0.2, 2.6)
 		rig.yaw = -PI * 0.5 + 0.30
+	if _arg("--head") != "":
+		_head_shot()
+	if _arg("--enemy") != "":
+		enemy.global_position = player.global_position + Vector3(3.0, 0.1, -1.2)
 	if _arg("--walk") != "":
 		player.touch_move = Vector2(0.0, 1.0)
 		await get_tree().create_timer(0.55).timeout
