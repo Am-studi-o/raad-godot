@@ -49,6 +49,7 @@ await page.mouse.up();
 const moved = !!(b2 && a2) && Buffer.compare(b2, a2) !== 0;
 
 const lines = [
+  `sha: ${(process.env.GITHUB_SHA || '').slice(0, 7)}`,
   `url: ${URL}`,
   `console/page errors: ${errors.length}`,
   `dark pixels: ${(dark * 100).toFixed(1)}%`,

@@ -109,6 +109,12 @@ jobs:
     # stop this publish, it says loudly that what just went live is broken.
     needs: deploy
     if: github.ref == 'refs/heads/realistic'
+    # Its own group per commit: the pages group cancels superseded builds, and a smoke that gets
+    # cancelled by the next push never reports anything.
+    concurrency:
+      group: smoke-${{ github.sha }}
+      cancel-in-progress: false
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
