@@ -7,6 +7,8 @@ extends CharacterBody3D
 signal health_changed(current: float, maximum: float)
 signal defeated
 
+const ENEMY_MODEL := "res://assets/characters/enemies/raven_knight.glb"
+
 var health := RaadSpec.ENEMY_HIT_POINTS
 var player: RaadPlayer
 var spawn_position := Vector3.ZERO
@@ -17,6 +19,9 @@ var _windup := -1.0
 var _dead := false
 var _respawn := 0.0
 var _body_material: StandardMaterial3D
+var hero: RaadHeroModel
+var _anim_state := "idle"
+var _anim_time := 0.0
 var _hp_back: MeshInstance3D
 var _hp_fill: MeshInstance3D
 
@@ -37,31 +42,23 @@ func _build() -> void:
 	shape.position = Vector3(0, 0.92, 0)
 	add_child(shape)
 
-	_body_material = StandardMaterial3D.new()
-	_body_material.albedo_color = Color(0.34, 0.12, 0.12)
-	_body_material.roughness = 0.8
-
-	var torso := MeshInstance3D.new()
-	torso.name = "Torso"
-	var torso_mesh := CapsuleMesh.new()
-	torso_mesh.radius = 0.36
-	torso_mesh.height = 1.25
-	torso.mesh = torso_mesh
-	torso.material_override = _body_material
-	torso.position = Vector3(0, 0.95, 0)
-	add_child(torso)
-
-	var head_mat := StandardMaterial3D.new()
-	head_mat.albedo_color = Color(0.18, 0.17, 0.16)
-	head_mat.roughness = 0.9
-	var head := MeshInstance3D.new()
-	var head_mesh := SphereMesh.new()
-	head_mesh.radius = 0.19
-	head_mesh.height = 0.38
-	head.mesh = head_mesh
-	head.material_override = head_mat
-	head.position = Vector3(0, 1.72, 0)
-	add_child(head)
+	# the same rigged character as the player, tinted black so the two are not the same man on screen
+	hero = RaadHeroModel.new()
+	hero.name = "EnemyModel"
+	add_child(hero)
+	if not hero.build(ENEMY_MODEL, Color(0, 0, 0, 0), 1.85, false):
+		hero.queue_free()
+		hero = null
+		_body_material = StandardMaterial3D.new()
+		_body_material.albedo_color = Color(0.34, 0.12, 0.12)
+		var torso := MeshInstance3D.new()
+		var torso_mesh := CapsuleMesh.new()
+		torso_mesh.radius = 0.36
+		torso_mesh.height = 1.25
+		torso.mesh = torso_mesh
+		torso.material_override = _body_material
+		torso.position = Vector3(0, 0.95, 0)
+		add_child(torso)
 
 	var blade_mat := StandardMaterial3D.new()
 	blade_mat.albedo_color = Color(0.55, 0.56, 0.58)
@@ -79,8 +76,8 @@ func _build() -> void:
 
 	_hp_back = _bar(Color(0.05, 0.05, 0.06), 1.0)
 	_hp_fill = _bar(Color(0.75, 0.18, 0.14), 1.0)
-	_hp_back.position = Vector3(0, 2.25, 0)
-	_hp_fill.position = Vector3(0, 2.25, 0.01)
+	_hp_back.position = Vector3(0, 2.05, 0)
+	_hp_fill.position = Vector3(0, 2.05, 0.01)
 
 
 func _bar(color: Color, ratio: float) -> MeshInstance3D:
@@ -91,7 +88,7 @@ func _bar(color: Color, ratio: float) -> MeshInstance3D:
 	mat.no_depth_test = false
 	var mi := MeshInstance3D.new()
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.9 * ratio, 0.09)
+	quad.size = Vector2(0.55 * ratio, 0.05)
 	mi.mesh = quad
 	mi.material_override = mat
 	add_child(mi)
@@ -102,8 +99,8 @@ func _update_bar() -> void:
 	var ratio := clampf(health / RaadSpec.ENEMY_HIT_POINTS, 0.0, 1.0)
 	if _hp_fill != null:
 		var quad := _hp_fill.mesh as QuadMesh
-		quad.size = Vector2(0.9 * ratio, 0.09)
-		_hp_fill.position.x = -0.45 * (1.0 - ratio)
+		quad.size = Vector2(0.55 * ratio, 0.05)
+		_hp_fill.position.x = -0.275 * (1.0 - ratio)
 
 
 func _physics_process(delta: float) -> void:
@@ -156,6 +153,15 @@ func _physics_process(delta: float) -> void:
 		velocity.y = -2.0
 
 	move_and_slide()
+	if hero != null:
+		_anim_time += delta
+		var st := "idle"
+		if _windup >= 0.0:
+			st = "light"
+			_anim_time = RaadSpec.ENEMY_ATTACK_WINDUP - _windup
+		elif _stun > 0.0:
+			st = "hitstun"
+		hero.animate(delta, Vector2(velocity.x, velocity.z).length(), st, _anim_time)
 
 
 func take_damage(amount: float, from: Vector3) -> void:
@@ -188,6 +194,34 @@ func _die() -> void:
 	_respawn = 4.0
 	visible = false
 	defeated.emit()
+
+
+## Puts a recycled body back on the field at a new spot (the stage pool calls this).
+func reset_for_spawn(pos: Vector3) -> void:
+	_dead = false
+	health = RaadSpec.ENEMY_HIT_POINTS
+	_stun = 0.0
+	_windup = -1.0
+	_attack_cd = 0.0
+	_respawn = 0.0
+	spawn_position = pos
+	global_position = pos
+	velocity = Vector3.ZERO
+	visible = true
+	set_physics_process(true)
+	_update_bar()
+	health_changed.emit(health, RaadSpec.ENEMY_HIT_POINTS)
+
+
+func is_dead() -> bool:
+	return _dead
+
+
+## A body the stage has finished with: it stays down instead of reviving, and goes back to the pool.
+func retire() -> void:
+	_dead = true
+	_respawn = 1.0e9
+	visible = false
 
 
 func _revive() -> void:

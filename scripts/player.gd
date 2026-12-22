@@ -20,6 +20,9 @@ var state_elapsed := 0.0
 var camera_rig: RaadCameraRig
 var sword: RaadSword
 var touch_move := Vector2.ZERO
+var guarding := false
+var _deflect_window := 0.0
+var _heal_cd := 0.0
 var touch_attack := false
 var touch_jump := false
 var touch_dodge := false
@@ -34,6 +37,13 @@ var _hand_socket: Node3D
 var _back_socket: Node3D
 var _swing_arm: Node3D
 var hero_model: RaadHeroModel
+
+# the sword is placed on the rig's bones every frame, so it moves with the hand and never floats
+# bone axes on this rig: +Y up the bone, +X forward, +Z to the character's right
+var HAND_GRIP := Transform3D(Basis(), Vector3(0.0, 0.04, 0.0))
+var BACK_CARRY := Transform3D(Basis(Vector3(0, 0, 1), deg_to_rad(-38.0)) * Basis(Vector3(1, 0, 0), deg_to_rad(96.0)), Vector3(-0.14, 0.22, 0.04))
+var _sword_follow := 0.0
+var _printed_bones := false
 
 
 func _ready() -> void:
@@ -98,6 +108,7 @@ func _build_sword() -> void:
 	sword.name = "Sword"
 	add_child(sword)
 	sword.build()
+	sword.scale = Vector3(0.40, 0.40, 0.40)
 	sword.back_socket = _back_socket
 	sword.hand_socket = _hand_socket
 	sword.sheathe(true)
@@ -154,6 +165,7 @@ func _physics_process(delta: float) -> void:
 		rotation.y = lerp_angle(rotation.y, yaw, clampf(RaadSpec.TURN_RATE * delta, 0.0, 1.0))
 
 	move_and_slide()
+	_update_sword_on_bones(delta)
 	if hero_model != null:
 		var speed_now := Vector2(velocity.x, velocity.z).length()
 		hero_model.animate(delta, speed_now, _state_name(), state_elapsed)
@@ -187,6 +199,8 @@ func _move_input() -> Vector2:
 
 
 func _tick_stamina(delta: float) -> void:
+	_deflect_window = maxf(0.0, _deflect_window - delta)
+	_heal_cd = maxf(0.0, _heal_cd - delta)
 	if _stamina_delay > 0.0:
 		_stamina_delay -= delta
 		return
@@ -227,6 +241,31 @@ func _end_action() -> void:
 
 
 # ---------------------------------------------------------------- actions
+
+## Puts the sword on the rig: on the spine when it is sheathed, in the right hand when it is drawn,
+## blended over a tenth of a second so the draw reads as a draw.
+func _update_sword_on_bones(delta: float) -> void:
+	if sword == null or hero_model == null:
+		return
+	if not hero_model.has_bone("RightHand") or not hero_model.has_bone("Spine2"):
+		return
+	var wanted := 1.0 if sword.drawn else 0.0
+	_sword_follow = move_toward(_sword_follow, wanted, delta / 0.10)
+	if not _printed_bones:
+		_printed_bones = true
+		var hb := hero_model.bone_transform("RightHand")
+		var sb := hero_model.bone_transform("Spine2")
+		print("[RAAD-BONES] hand x=%s y=%s z=%s origin=%s" % [str(hb.basis.x), str(hb.basis.y), str(hb.basis.z), str(hb.origin)])
+		print("[RAAD-BONES] spine x=%s y=%s z=%s origin=%s" % [str(sb.basis.x), str(sb.basis.y), str(sb.basis.z), str(sb.origin)])
+	var spine_bone := hero_model.bone_transform("Spine2")
+	spine_bone.basis = spine_bone.basis.orthonormalized()
+	var hand_bone := hero_model.bone_transform("RightHand")
+	hand_bone.basis = hand_bone.basis.orthonormalized()
+	var carry := spine_bone * BACK_CARRY
+	var grip := hand_bone * HAND_GRIP
+	sword.global_transform = carry.interpolate_with(grip, smoothstep(0.0, 1.0, _sword_follow))
+	sword.visible = _sword_follow > 0.02
+
 
 func _state_name() -> String:
 	match state:
@@ -328,6 +367,13 @@ func _fire_hit(damage: float) -> void:
 func take_damage(amount: float, from: Vector3) -> void:
 	if _iframe > 0.0:
 		return
+	if _deflect_window > 0.0:
+		# a clean deflect: no damage, and the attacker eats the counter
+		_deflect_window = 0.0
+		state = State.IDLE
+		return
+	if guarding:
+		amount *= 0.25
 	health = maxf(0.0, health - amount)
 	_iframe = RaadSpec.PLAYER_POST_HIT_IFRAMES
 	health_changed.emit(health, RaadSpec.PLAYER_MAX_HEALTH)
@@ -339,6 +385,26 @@ func take_damage(amount: float, from: Vector3) -> void:
 		velocity += away.normalized() * 3.0
 	if health <= 0.0:
 		_respawn()
+
+
+func set_guard(on: bool) -> void:
+	guarding = on and can_act()
+
+
+func try_deflect() -> bool:
+	if not can_act():
+		return false
+	_deflect_window = 0.30
+	return true
+
+
+func try_heal() -> bool:
+	if _heal_cd > 0.0 or health >= RaadSpec.PLAYER_MAX_HEALTH:
+		return false
+	_heal_cd = 8.0
+	health = minf(RaadSpec.PLAYER_MAX_HEALTH, health + 35.0)
+	health_changed.emit(health, RaadSpec.PLAYER_MAX_HEALTH)
+	return true
 
 
 func _respawn() -> void:

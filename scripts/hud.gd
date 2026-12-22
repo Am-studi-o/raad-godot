@@ -1,25 +1,49 @@
 class_name RaadHud
 extends CanvasLayer
-## The HUD: health and stamina bars (the same 520x34 / 420x22 layout as Unity's HudBuild), three touch
-## buttons that call the player's own combat methods, a virtual stick for movement, and the enemy's health.
-## Reference space is 1280x720; the project stretches canvas items, so the same numbers hold on a phone.
+## The HUD, built from the art the user's icon agent produced (assets/ui/, 15.9 px/mm at 1080p):
+## the health and stamina frames, the gold button ring, the icons, the move stick.
+## One input layer does the hit testing, so two thumbs work at the same time: the stick owns its own
+## touch index and every button owns the touch that landed on it.
 
-const REF := Vector2(1280, 720)
+const UI := "res://assets/ui/"
+const DESIGN_H := 1080.0
+const UI_SCALE := 0.68
 
 var player: RaadPlayer
 var enemy: RaadEnemy
+var stage: RaadStage
 
+var _root: Control
 var _hp_fill: ColorRect
-var _hp_damage: ColorRect
-var _stamina_fill: ColorRect
+var _st_fill: ColorRect
 var _enemy_label: Label
 var _state_label: Label
-var _joy_base: Panel
-var _joy_knob: Panel
-var _joy_active := false
-var _joy_index := -1
-var _joy_center := Vector2.ZERO
-var _shown_hp := 1.0
+var _toast: Label
+var _knob: TextureRect
+var _stick_rect := Rect2()
+var _stick_centre := Vector2.ZERO
+var _stick_radius := 1.0
+var _rects := {}
+var _nodes := {}
+var _held := {}
+var _stick_index := -1
+var _scale := 1.0
+var _hp := 1.0
+var _st := 1.0
+var _toast_time := 0.0
+
+
+func _ready() -> void:
+	layer = 20
+	Input.emulate_mouse_from_touch = false
+	_root = Control.new()
+	_root.name = "HudRoot"
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_root)
+	_build()
+	_layout()
+	get_viewport().size_changed.connect(_layout)
 
 
 func bind(p: RaadPlayer, e: RaadEnemy) -> void:
@@ -36,184 +60,259 @@ func bind(p: RaadPlayer, e: RaadEnemy) -> void:
 		_on_enemy_health(enemy.health, RaadSpec.ENEMY_HIT_POINTS)
 
 
-func _ready() -> void:
-	layer = 20
-	var root := Control.new()
-	root.name = "HudRoot"
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(root)
-
-	_label(root, "RAAD  -  STAGE 1  -  VILLAGE", Vector2(REF.x * 0.5 - 210, 18), 22, Color(0.10, 0.10, 0.12))
-
-	# health: a pale bar behind that drains slowly so the player sees what a hit took
-	var hp_back := _rect(root, Vector2(60, 60), Vector2(520, 34), Color(0, 0, 0, 0.35))
-	_hp_damage = _rect(hp_back, Vector2.ZERO, Vector2(520, 34), Color(0.55, 0.18, 0.12, 0.85))
-	_hp_fill = _rect(hp_back, Vector2.ZERO, Vector2(520, 34), Color(0.72, 0.16, 0.12, 1.0))
-
-	var st_back := _rect(root, Vector2(60, 104), Vector2(420, 22), Color(0, 0, 0, 0.35))
-	_stamina_fill = _rect(st_back, Vector2.ZERO, Vector2(420, 22), Color(0.55, 0.62, 0.42, 1.0))
-
-	_button(root, "Btn_Attack", "ATK", Vector2(1110, 545), Vector2(135, 135), Color(0.65, 0.18, 0.14, 0.8))
-	_button(root, "Btn_Jump", "JUMP", Vector2(955, 585), Vector2(95, 95), Color(0.20, 0.24, 0.30, 0.8))
-	_button(root, "Btn_Dodge", "DODGE", Vector2(830, 585), Vector2(95, 95), Color(0.20, 0.24, 0.30, 0.8))
-
-	_enemy_label = _label(root, "ENEMY 30/30", Vector2(REF.x - 250, 60), 18, Color(0.32, 0.10, 0.09))
-	_state_label = _label(root, "idle", Vector2(60, 140), 16, Color(0.12, 0.12, 0.14))
-	_label(root, "WASD move   Shift sprint   J light   K heavy   Space jump   Q dodge   right-drag look",
-		Vector2(60, REF.y - 34), 14, Color(0.10, 0.10, 0.12))
-
-	_joy_base = _circle(root, 190, Color(1, 1, 1, 0.10))
-	_joy_base.position = Vector2(120, REF.y - 300)
-	_joy_base.visible = false
-	_joy_knob = _circle(root, 90, Color(1, 1, 1, 0.22))
-	_joy_knob.position = Vector2(170, REF.y - 250)
-	_joy_knob.visible = false
+func _pic(name: String, file: String) -> TextureRect:
+	var t := TextureRect.new()
+	t.name = name
+	t.texture = load(UI + file)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_SCALE
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(t)
+	return t
 
 
-func _rect(parent: Node, pos: Vector2, size: Vector2, color: Color) -> ColorRect:
-	var r := ColorRect.new()
-	r.position = pos
-	r.size = size
-	r.color = color
-	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	parent.add_child(r)
-	return r
+func _build() -> void:
+	_nodes["bar_health"] = _pic("BarHealth", "bar_health.png")
+	_nodes["bar_stamina"] = _pic("BarStamina", "bar_stamina.png")
+
+	_hp_fill = ColorRect.new()
+	_hp_fill.color = Color(0.62, 0.06, 0.07, 0.55)
+	_hp_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_hp_fill)
+	_st_fill = ColorRect.new()
+	_st_fill.color = Color(0.75, 0.80, 0.85, 0.35)
+	_st_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_st_fill)
+
+	_nodes["stick_ring"] = _pic("StickRing", "stick_ring.png")
+	_knob = _pic("StickKnob", "stick_knob.png")
+	_nodes["stick_knob"] = _knob
+
+	_button("Attack", "btn_attack.png", 18.0)
+	_button("Dodge", "btn_dodge.png", 12.0)
+	_button("Guard", "btn_guard.png", 12.0)
+	_button("Deflect", "btn_deflect.png", 12.0)
+	_button("Heal", "btn_heal.png", 12.0)
+	_button("Jump", "btn_jump.png", 12.0)
+	_button("Map", "btn_map.png", 9.0)
+	_button("Bag", "btn_bag.png", 9.0)
+	_button("Settings", "btn_settings.png", 9.0)
+
+	_enemy_label = _label("ENEMIES 0 / 70", 22, Color(0.90, 0.84, 0.72))
+	_state_label = _label("", 20, Color(0.85, 0.80, 0.70))
+	_state_label.visible = false
+	_toast = _label("", 22, Color(0.95, 0.88, 0.70))
 
 
-func _label(parent: Node, text: String, pos: Vector2, font_size: int, color: Color) -> Label:
+func _button(key: String, icon: String, mm: float) -> void:
+	var holder := Control.new()
+	holder.name = "Btn_" + key
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(holder)
+	var frame := TextureRect.new()
+	frame.texture = load(UI + "btn_frame.png")
+	frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	frame.stretch_mode = TextureRect.STRETCH_SCALE
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	holder.add_child(frame)
+	var pic := TextureRect.new()
+	pic.texture = load(UI + icon)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(pic)
+	holder.set_meta("mm", mm)
+	holder.set_meta("icon", pic)
+	_nodes[key] = holder
+
+
+func _label(text: String, size: int, color: Color) -> Label:
 	var l := Label.new()
 	l.text = text
-	l.position = pos
-	l.add_theme_font_size_override("font_size", font_size)
+	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.75))
+	l.add_theme_constant_override("shadow_offset_x", 2)
+	l.add_theme_constant_override("shadow_offset_y", 2)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	parent.add_child(l)
+	_root.add_child(l)
 	return l
 
 
-func _button(parent: Node, node_name: String, text: String, pos: Vector2, size: Vector2, color: Color) -> Button:
-	var b := Button.new()
-	b.name = node_name
-	b.text = text
-	b.position = pos
-	b.size = size
-	b.add_theme_font_size_override("font_size", 20)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = color
-	sb.set_corner_radius_all(int(size.x * 0.5))
-	b.add_theme_stylebox_override("normal", sb)
-	var sb_hover := sb.duplicate() as StyleBoxFlat
-	sb_hover.bg_color = color.lightened(0.15)
-	b.add_theme_stylebox_override("hover", sb_hover)
-	b.add_theme_stylebox_override("pressed", sb_hover)
-	parent.add_child(b)
-	match node_name:
-		"Btn_Attack":
-			b.pressed.connect(_press_attack)
-		"Btn_Jump":
-			b.pressed.connect(_press_jump)
-		"Btn_Dodge":
-			b.pressed.connect(_press_dodge)
-	return b
+func _layout() -> void:
+	var vp := get_viewport().get_visible_rect().size
+	if vp.y <= 1.0:
+		return
+	_scale = vp.y / DESIGN_H
+	var mm := 15.9 * _scale * UI_SCALE
+
+	var bar_w := 62.0 * mm * 0.70
+	var hp_h := bar_w * 206.0 / 1748.0
+	var st_h := bar_w * 182.0 / 1725.0
+	var left := 30.0 * _scale
+	_nodes["bar_health"].position = Vector2(left, 26.0 * _scale)
+	_nodes["bar_health"].size = Vector2(bar_w, hp_h)
+	var st_y := 26.0 * _scale + hp_h + 12.0 * _scale
+	_nodes["bar_stamina"].position = Vector2(left, st_y)
+	_nodes["bar_stamina"].size = Vector2(bar_w, st_h)
+
+	var inset := bar_w * 0.045
+	_hp_fill.position = Vector2(left + inset, 26.0 * _scale + hp_h * 0.30)
+	_hp_fill.size = Vector2((bar_w - inset * 2.0) * _hp, hp_h * 0.40)
+	_st_fill.position = Vector2(left + inset, st_y + st_h * 0.32)
+	_st_fill.size = Vector2((bar_w - inset * 2.0) * _st, st_h * 0.36)
+
+	var atk := 18.0 * mm
+	var small := 12.0 * mm
+	var pad := 26.0 * _scale
+	var ax := vp.x - pad - atk * 0.5
+	var ay := vp.y - pad - atk * 0.5
+	_place("Attack", Vector2(ax, ay), atk)
+	_place("Jump", Vector2(ax, ay - atk * 0.62 - small * 0.62), small)
+	_place("Dodge", Vector2(ax - atk * 0.62 - small * 0.62, ay), small)
+	_place("Guard", Vector2(ax - atk * 0.58 - small * 0.55, ay - atk * 0.58 - small * 0.55), small)
+	_place("Deflect", Vector2(ax + 4.0 * _scale, ay - atk * 0.60 - small * 1.55), small)
+	_place("Heal", Vector2(ax - atk * 0.60 - small * 1.55, ay + 2.0 * _scale), small)
+
+	var tiny := 9.0 * mm
+	_place("Settings", Vector2(vp.x - pad - tiny * 0.5, 40.0 * _scale + tiny * 0.5), tiny)
+	_place("Bag", Vector2(vp.x - pad - tiny * 1.7, 40.0 * _scale + tiny * 0.5), tiny)
+	_place("Map", Vector2(vp.x - pad - tiny * 2.9, 40.0 * _scale + tiny * 0.5), tiny)
+
+	var ring := 20.0 * mm
+	var knob := 9.0 * mm
+	_stick_centre = Vector2(pad + ring * 0.5, vp.y - pad - ring * 0.5)
+	_stick_radius = ring * 0.5
+	_stick_rect = Rect2(_stick_centre - Vector2(ring, ring) * 0.5, Vector2(ring, ring))
+	_nodes["stick_ring"].position = _stick_rect.position
+	_nodes["stick_ring"].size = _stick_rect.size
+	_knob.size = Vector2(knob, knob)
+	_knob.position = _stick_centre - Vector2(knob, knob) * 0.5
+
+	_enemy_label.position = Vector2(vp.x - 330.0 * _scale, 26.0 * _scale)
+	_state_label.position = Vector2(left + 6.0 * _scale, st_y + st_h + 20.0 * _scale)
+	_toast.position = Vector2(vp.x * 0.5 - 120.0 * _scale, vp.y * 0.22)
 
 
-func _press_attack() -> void:
-	if player != null:
-		player.try_light()
+func _place(key: String, centre: Vector2, diameter: float) -> void:
+	var holder: Control = _nodes[key]
+	holder.position = centre - Vector2(diameter, diameter) * 0.5
+	holder.size = Vector2(diameter, diameter)
+	var icon: TextureRect = holder.get_meta("icon")
+	var side := diameter * 0.55
+	icon.position = Vector2(diameter, diameter) * 0.5 - Vector2(side, side) * 0.5
+	icon.size = Vector2(side, side)
+	_rects[key] = Rect2(holder.position, holder.size)
 
-
-func _press_jump() -> void:
-	if player != null:
-		player.try_jump()
-
-
-func _press_dodge() -> void:
-	if player != null:
-		player.try_dodge()
-
-
-func _circle(parent: Node, size: float, color: Color) -> Panel:
-	var p := Panel.new()
-	p.size = Vector2(size, size)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = color
-	sb.set_corner_radius_all(int(size * 0.5))
-	p.add_theme_stylebox_override("panel", sb)
-	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	parent.add_child(p)
-	return p
-
-
-# ---------------------------------------------------------------- input
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_press(event.index, event.position)
+		else:
+			_release(event.index)
+	elif event is InputEventScreenDrag:
+		if event.index == _stick_index:
+			_drag(event.position)
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_press(-1, event.position)
+		else:
+			_release(-1)
+	elif event is InputEventMouseMotion and _stick_index == -1 and (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+		if _stick_rect.has_point(event.position):
+			_drag(event.position)
+
+
+func _press(index: int, pos: Vector2) -> void:
+	if _stick_rect.has_point(pos) and _stick_index == -1:
+		_stick_index = index
+		_drag(pos)
+		return
+	for key in _rects:
+		if _rects[key].has_point(pos):
+			if _held.values().has(key):
+				return
+			_held[index] = key
+			_act(key, true)
+			return
+
+
+func _release(index: int) -> void:
+	if index == _stick_index:
+		_stick_index = -1
+		if player != null:
+			player.touch_move = Vector2.ZERO
+		if _knob != null:
+			_knob.position = _stick_centre - _knob.size * 0.5
+		return
+	if _held.has(index):
+		_act(_held[index], false)
+		_held.erase(index)
+
+
+func _drag(pos: Vector2) -> void:
 	if player == null:
 		return
-	if event is InputEventScreenTouch:
-		if event.pressed and event.position.x < REF.x * 0.42 and not _joy_active:
-			_joy_active = true
-			_joy_index = event.index
-			_joy_center = event.position
-			_joy_base.visible = true
-			_joy_knob.visible = true
-			_joy_base.position = _joy_center - Vector2(95, 95)
-			_joy_knob.position = _joy_center - Vector2(45, 45)
-		elif not event.pressed and event.index == _joy_index:
-			_release_stick()
-	elif event is InputEventScreenDrag and _joy_active and event.index == _joy_index:
-		_steer(event.position)
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		if event.pressed and event.position.x < REF.x * 0.42 and not _joy_active:
-			_joy_active = true
-			_joy_index = -1
-			_joy_center = event.position
-			_joy_base.visible = true
-			_joy_knob.visible = true
-			_joy_base.position = _joy_center - Vector2(95, 95)
-			_joy_knob.position = _joy_center - Vector2(45, 45)
-		elif not event.pressed and _joy_index == -1:
-			_release_stick()
-	elif event is InputEventMouseMotion and _joy_active and _joy_index == -1:
-		_steer(event.position)
+	var off := pos - _stick_centre
+	if off.length() > _stick_radius:
+		off = off.normalized() * _stick_radius
+	player.touch_move = Vector2(off.x, -off.y) / _stick_radius
+	_knob.position = _stick_centre + off - _knob.size * 0.5
 
 
-func _steer(pos: Vector2) -> void:
-	var v := (pos - _joy_center) / 90.0
-	if v.length() > 1.0:
-		v = v.normalized()
-	player.touch_move = v
-	_joy_knob.position = _joy_center + v * 70.0 - Vector2(45, 45)
+func _act(key: String, down: bool) -> void:
+	if player == null:
+		return
+	match key:
+		"Attack":
+			if down:
+				player.try_light()
+		"Jump":
+			if down:
+				player.try_jump()
+		"Dodge":
+			if down:
+				player.try_dodge()
+		"Guard":
+			player.set_guard(down)
+		"Deflect":
+			if down:
+				player.try_deflect()
+		"Heal":
+			if down:
+				if not player.try_heal():
+					_say("no heal yet")
+		"Map":
+			if down:
+				_say("map - not built yet")
+		"Bag":
+			if down:
+				_say("bag - not built yet")
+		"Settings":
+			if down:
+				_say("settings - not built yet")
 
 
-func _release_stick() -> void:
-	_joy_active = false
-	_joy_index = -1
-	if player != null:
-		player.touch_move = Vector2.ZERO
-	_joy_base.visible = false
-	_joy_knob.visible = false
+func _say(text: String) -> void:
+	_toast.text = text
+	_toast_time = 1.6
 
-
-# ---------------------------------------------------------------- bars
 
 func _on_health(current: float, maximum: float) -> void:
-	var ratio := clampf(current / maxf(1.0, maximum), 0.0, 1.0)
-	if ratio > _shown_hp:
-		_shown_hp = ratio
-	if _hp_fill != null:
-		_hp_fill.size.x = 520.0 * ratio
+	_hp = clampf(current / maxf(1.0, maximum), 0.0, 1.0)
+	_layout()
 
 
 func _on_stamina(current: float, maximum: float) -> void:
-	var ratio := clampf(current / maxf(1.0, maximum), 0.0, 1.0)
-	if _stamina_fill != null:
-		_stamina_fill.size.x = 420.0 * ratio
+	_st = clampf(current / maxf(1.0, maximum), 0.0, 1.0)
+	_layout()
 
 
 func _on_enemy_health(current: float, maximum: float) -> void:
 	if _enemy_label != null:
-		_enemy_label.text = "ENEMY %d/%d" % [int(round(current)), int(round(maximum))]
+		_enemy_label.text = "ENEMY %d / %d" % [int(round(current)), int(round(maximum))]
 
 
 func _on_state(state_name: String) -> void:
@@ -222,12 +321,10 @@ func _on_state(state_name: String) -> void:
 
 
 func _process(delta: float) -> void:
-	if player == null or _hp_damage == null:
-		return
-	var ratio := clampf(player.health / RaadSpec.PLAYER_MAX_HEALTH, 0.0, 1.0)
-	if _shown_hp > ratio:
-		_shown_hp = maxf(ratio, _shown_hp - 0.35 * delta)
-		_hp_damage.size.x = 520.0 * _shown_hp
-	else:
-		_shown_hp = ratio
-		_hp_damage.size.x = 520.0 * ratio
+	if stage != null and _enemy_label != null:
+		# the counter is the stage, not the one enemy the HUD happens to be watching
+		_enemy_label.text = "ENEMIES %d / %d" % [stage.live.size(), stage.target_total()]
+	if _toast_time > 0.0:
+		_toast_time -= delta
+		if _toast_time <= 0.0:
+			_toast.text = ""
