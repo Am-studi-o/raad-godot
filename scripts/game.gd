@@ -24,6 +24,20 @@ func _ready() -> void:
 	_environment()
 	_build_world()
 	_report()
+	if _arg("--probe") != "":
+		var target := Vector3(12.0, 0.4, 2.0)
+		var st2: Array = [self]
+		while not st2.is_empty():
+			var n2: Node = st2.pop_back()
+			for c2 in n2.get_children():
+				st2.append(c2)
+			var n3 := n2 as Node3D
+			if n3 == null:
+				continue
+			if n3.global_position.distance_to(target) < 7.0 and (n3 is MeshInstance3D):
+				print("[PROBE] %s pos=%s" % [str(n3.get_path()), str(n3.global_position.snapped(Vector3.ONE * 0.1))])
+		get_tree().quit(0)
+		return
 	if _arg("--diag") != "":
 		_diag_meshes()
 	elif _arg("--validate") != "":
@@ -549,6 +563,10 @@ func _shot(path: String) -> void:
 		var x := 14.0
 		if _arg("--street-x") != "":
 			x = float(_arg("--street-x"))
+		if not stage.live.is_empty():
+			var e0: RaadEnemy = stage.live[0]
+			e0.global_position = Vector3(x + 9.0, 0.2, 2.6)
+			e0.show_bar(false)
 		var p0 := Vector3(x, 0.1, 1.0)
 		player.global_position = p0
 		player.rotation.y = PI * 0.5

@@ -48,12 +48,12 @@ static func spawn(parent: Node3D, pos: Vector3, scale_factor := 1.0) -> RaadFire
 func build() -> void:
 	_seed = randf() * 10.0
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.42, 0.42)
-	flames = _puffs(24, 0.75, quad, Color(1.0, 0.62, 0.18), Color(0.95, 0.22, 0.05), 0.55, true)
+	quad.size = Vector2(0.24, 0.24)
+	flames = _puffs(44, 0.65, quad, Color(1.0, 0.62, 0.18), Color(0.95, 0.22, 0.05), 0.55, true)
 	add_child(flames)
 
 	var smoke_quad := QuadMesh.new()
-	smoke_quad.size = Vector2(1.1, 1.1)
+	smoke_quad.size = Vector2(0.8, 0.8)
 	smoke = _puffs(12, 2.6, smoke_quad, Color(0.16, 0.15, 0.15, 0.5), Color(0.05, 0.05, 0.06, 0.0), 0.9, false)
 	add_child(smoke)
 
