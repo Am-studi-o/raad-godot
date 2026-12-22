@@ -17,7 +17,8 @@ await page.waitForFunction(() => {
 }, null, { timeout: 180000 }).catch(() => errors.push('load: the splash never cleared within 180s'));
 
 await page.waitForTimeout(4000);
-await page.screenshot({ path: 'smoke.png' });
+const shot = async (path) => { try { await page.screenshot({ path, timeout: 180000, animations: 'disabled' }); return true; } catch (e) { errors.push('screenshot ' + (path||'buffer') + ': ' + e.message.split('\n')[0]); return null; } };
+await shot('smoke.png');
 
 // darkness
 const dark = await page.evaluate(async () => {
@@ -34,18 +35,18 @@ const dark = await page.evaluate(async () => {
 });
 
 // touch: drag the stick area and see whether the frame changes
-const before = await page.screenshot();
+
 await page.setViewportSize({ width: 390, height: 844 });
 await page.waitForTimeout(1000);
-const b2 = await page.screenshot();
+const b2 = await shot('before-mobile.png');
 const sx = Math.round(390 * 0.15), sy = Math.round(844 * 0.85);
 await page.mouse.move(sx, sy);
 await page.mouse.down();
 for (let i = 1; i <= 12; i++) await page.mouse.move(sx + i * 4, sy - i * 3);
 await page.waitForTimeout(1500);
-const a2 = await page.screenshot();
+const a2 = await shot('after-mobile.png');
 await page.mouse.up();
-const moved = Buffer.compare(b2, a2) !== 0;
+const moved = !!(b2 && a2) && Buffer.compare(b2, a2) !== 0;
 
 const lines = [
   `url: ${URL}`,
