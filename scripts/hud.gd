@@ -31,6 +31,7 @@ var _scale := 1.0
 var _hp := 1.0
 var _st := 1.0
 var _toast_time := 0.0
+var _tag: Label
 
 
 func _ready() -> void:
@@ -42,8 +43,18 @@ func _ready() -> void:
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_root)
 	_build()
+	_build_tag()
 	_layout()
 	get_viewport().size_changed.connect(_layout)
+
+
+## Anchored to the bottom right corner, so a resize or a phone in portrait cannot lose it.
+func _place_tag() -> void:
+	if _tag == null:
+		return
+	var vp := get_viewport().get_visible_rect().size
+	_tag.position = Vector2(vp.x - 110.0, vp.y - 24.0)
+	_tag.size = Vector2(100, 16)
 
 
 func bind(p: RaadPlayer, e: RaadEnemy) -> void:
@@ -133,12 +144,9 @@ const BUILD_TAG := "d88ccdf"
 
 
 func _build_tag() -> void:
-	var l := _label("build " + BUILD_TAG, 13, Color(0.62, 0.66, 0.72))
-	l.name = "BuildTag"
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	l.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	l.position = Vector2(get_viewport().get_visible_rect().size.x - 110.0, get_viewport().get_visible_rect().size.y - 24.0)
-	l.size = Vector2(100, 16)
+	_tag = _label("build " + BUILD_TAG, 13, Color(0.62, 0.66, 0.72))
+	_tag.name = "BuildTag"
+	_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
 
 func _label(text: String, size: int, color: Color) -> Label:
@@ -155,7 +163,7 @@ func _label(text: String, size: int, color: Color) -> Label:
 
 
 func _layout() -> void:
-	_build_tag()
+	_place_tag()
 	var vp := get_viewport().get_visible_rect().size
 	if vp.y <= 1.0:
 		return
