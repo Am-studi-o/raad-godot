@@ -42,13 +42,26 @@ func build(model_path := MODEL, tint := Color(0, 0, 0, 0), height := TARGET_HEIG
 			(n as Node3D).visible = false
 
 	if tint.a > 0.0:
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = tint
-		mat.roughness = 0.7
+		# tint MULTIPLIES the model's own textures. A flat override wiped every detail and turned
+		# the enemies into featureless black shapes.
 		for n in _all_nodes(root):
 			var mi := n as MeshInstance3D
-			if mi != null and mi.mesh != null:
-				mi.material_override = mat
+			if mi == null or mi.mesh == null:
+				continue
+			for i in mi.mesh.get_surface_count():
+				var src := mi.get_active_material(i)
+				if src == null:
+					continue
+				var m := src.duplicate() as StandardMaterial3D
+				if m == null:
+					continue
+				m.albedo_color = Color(
+					m.albedo_color.r * tint.r,
+					m.albedo_color.g * tint.g,
+					m.albedo_color.b * tint.b, m.albedo_color.a)
+				m.roughness = maxf(m.roughness, 0.75)
+				m.metallic = minf(m.metallic, 0.1)
+				mi.set_surface_override_material(i, m)
 
 	_tune_materials()
 
@@ -187,7 +200,7 @@ func _collect_clips() -> void:
 func attach_library(path := "res://assets/anim/clips.res") -> int:
 	if not ResourceLoader.exists(path):
 		return 0
-	var lib := load(path) as AnimationLibrary
+	var lib := (load(path) as AnimationLibrary).duplicate(true)
 	if lib == null:
 		return 0
 	if _player == null:
@@ -198,11 +211,57 @@ func attach_library(path := "res://assets/anim/clips.res") -> int:
 	# inside the model this must still attach, or every clip name resolves to nothing
 	if not _player.has_animation_library("raad"):
 		_player.add_animation_library("raad", lib)
+	_retarget_tracks(lib)
 	for key in lib.get_animation_list():
 		_clips[String(key)] = true
 	if _player.has_animation("raad/idle"):
 		_player.play("raad/idle")
 	return lib.get_animation_list().size()
+
+
+## The clips were built from FBX-converted glTF, whose track paths are `RootNode/mixamorig_Hips`.
+## This model's skeleton node is called `Skeleton3D`, so every track missed and the hero stood in
+## its bind pose while the animation "played". Rewrite each track to this model's real bone path.
+func _retarget_tracks(lib: AnimationLibrary) -> void:
+	var sk: Skeleton3D = null
+	for n in _all_nodes(root):
+		sk = n as Skeleton3D
+		if sk != null:
+			break
+	if sk == null or _player == null:
+		return
+	var base: Node = _player.get_node_or_null(_player.root_node)
+	if base == null:
+		base = _player.get_parent()
+	if base == null:
+		return
+	var skel_path := String(base.get_path_to(sk))
+	var fixed := 0
+	for clip_name in lib.get_animation_list():
+		var anim := lib.get_animation(clip_name)
+		if anim == null:
+			continue
+		for i in anim.get_track_count():
+			var old := String(anim.track_get_path(i))
+			var bone := old.get_slice(":", 1)
+			if bone == "":
+				bone = old.get_file()
+			var want := skel_path + ":" + bone
+			if String(anim.track_get_path(i)) != want:
+				anim.track_set_path(i, NodePath(want))
+				fixed += 1
+	if fixed > 0:
+		print("[RAAD-GODOT] clips retargeted tracks=%d skeleton=%s" % [fixed, skel_path])
+
+
+## Measured after the idle clip has been running: a bind-pose measurement leaves the feet sunk
+## into the street once the hips settle, which reads as the hero standing in the ground.
+func settle_on_ground() -> void:
+	if root == null:
+		return
+	var b := _measure()
+	if b.position.y < -0.002:
+		root.position.y -= b.position.y
 
 
 func has_clips() -> bool:

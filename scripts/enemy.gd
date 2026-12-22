@@ -46,7 +46,7 @@ func _build() -> void:
 	hero = RaadHeroModel.new()
 	hero.name = "EnemyModel"
 	add_child(hero)
-	if not hero.build(ENEMY_MODEL, Color(0, 0, 0, 0), 1.85, false):
+	if not hero.build(ENEMY_MODEL, Color(0.52, 0.55, 0.68, 1.0), 1.85, false):
 		hero.queue_free()
 		hero = null
 		_body_material = StandardMaterial3D.new()

@@ -71,6 +71,7 @@ func _build_body() -> void:
 	hero.name = "HeroModel"
 	add_child(hero)
 	if hero.build():
+		_settle_later(hero)
 		hero_model = hero
 	else:
 		hero.queue_free()
@@ -115,6 +116,11 @@ func _build_sword() -> void:
 
 
 # ---------------------------------------------------------------- loop
+
+func _settle_later(h: RaadHeroModel) -> void:
+	await get_tree().create_timer(0.45).timeout
+	h.settle_on_ground()
+
 
 func _physics_process(delta: float) -> void:
 	if delta <= 0.0:
