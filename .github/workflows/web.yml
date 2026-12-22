@@ -6,7 +6,7 @@ name: web
 
 on:
   push:
-    branches: [main]
+    branches: [main, realistic]
   workflow_dispatch:
 
 permissions:
