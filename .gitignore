@@ -6,3 +6,5 @@ build/
 # OS
 .DS_Store
 Thumbs.db
+build/
+build2/
