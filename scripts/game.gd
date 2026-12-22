@@ -211,10 +211,14 @@ func _shot(path: String) -> void:
 		player.rotation.y = -PI * 0.5
 		enemy.position = Vector3(5.2, 0.2, 2.6)
 		rig.yaw = -PI * 0.5 + 0.30
+	if _arg("--walk") != "":
+		player.touch_move = Vector2(0.0, 1.0)
+		await get_tree().create_timer(0.55).timeout
 	if _arg("--sword") != "":
 		player.try_light()
-		await get_tree().create_timer(0.30).timeout
-	await get_tree().create_timer(0.4).timeout
+		await get_tree().create_timer(0.16).timeout
+	else:
+		await get_tree().create_timer(0.4).timeout
 	var image := get_viewport().get_texture().get_image()
 	var err := image.save_png(path)
 	print("[RAAD-GODOT] shot=%s err=%d size=%dx%d" % [path, err, image.get_width(), image.get_height()])

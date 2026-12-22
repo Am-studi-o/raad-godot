@@ -33,6 +33,7 @@ var _spawn := Vector3.ZERO
 var _hand_socket: Node3D
 var _back_socket: Node3D
 var _swing_arm: Node3D
+var hero_model: RaadHeroModel
 
 
 func _ready() -> void:
@@ -56,18 +57,33 @@ func _build_body() -> void:
 	shape.position = Vector3(0, 0.9, 0)
 	add_child(shape)
 
+	var hero := RaadHeroModel.new()
+	hero.name = "HeroModel"
+	add_child(hero)
+	if hero.build():
+		hero_model = hero
+	else:
+		hero.queue_free()
+		_build_fallback_body()
+
+	_back_socket = Node3D.new()
+	_back_socket.name = "Socket_Back"
+	_back_socket.position = Vector3(0.16, 1.24, -0.22)
+	_back_socket.rotation = Vector3(0.35, 0.0, -0.75)
+	add_child(_back_socket)
+
+	_hand_socket = Node3D.new()
+	_hand_socket.name = "Socket_Hand"
+	_hand_socket.position = Vector3(0.34, 1.02, 0.30)
+	_hand_socket.rotation = Vector3(-0.15, 0.0, 0.0)
+	add_child(_hand_socket)
+
+
+## Only used when the rigged model is missing: a capsule body so the slice still runs.
+func _build_fallback_body() -> void:
 	var cloth := StandardMaterial3D.new()
 	cloth.albedo_color = Color(0.20, 0.22, 0.26)
-	cloth.roughness = 0.85
-	var skin := StandardMaterial3D.new()
-	skin.albedo_color = Color(0.62, 0.48, 0.38)
-	skin.roughness = 0.8
-	var sash := StandardMaterial3D.new()
-	sash.albedo_color = Color(0.45, 0.11, 0.10)
-	sash.roughness = 0.75
-
 	var torso := MeshInstance3D.new()
-	torso.name = "Torso"
 	var torso_mesh := CapsuleMesh.new()
 	torso_mesh.radius = 0.32
 	torso_mesh.height = 1.15
@@ -75,70 +91,6 @@ func _build_body() -> void:
 	torso.material_override = cloth
 	torso.position = Vector3(0, 0.95, 0)
 	add_child(torso)
-
-	var head := MeshInstance3D.new()
-	head.name = "Head"
-	var head_mesh := SphereMesh.new()
-	head_mesh.radius = 0.17
-	head_mesh.height = 0.34
-	head.mesh = head_mesh
-	head.material_override = skin
-	head.position = Vector3(0, 1.68, 0)
-	add_child(head)
-
-	var belt := MeshInstance3D.new()
-	belt.name = "Sash"
-	var belt_mesh := BoxMesh.new()
-	belt_mesh.size = Vector3(0.72, 0.14, 0.44)
-	belt.mesh = belt_mesh
-	belt.material_override = sash
-	belt.position = Vector3(0, 0.95, 0)
-	add_child(belt)
-
-	for sgn in [-1.0, 1.0]:
-		var leg := MeshInstance3D.new()
-		leg.name = "Leg" + ("L" if sgn < 0 else "R")
-		var leg_mesh := CapsuleMesh.new()
-		leg_mesh.radius = 0.13
-		leg_mesh.height = 0.85
-		leg.mesh = leg_mesh
-		leg.material_override = cloth
-		leg.position = Vector3(0.16 * sgn, 0.42, 0)
-		add_child(leg)
-
-	_swing_arm = Node3D.new()
-	_swing_arm.name = "SwingArm"
-	_swing_arm.position = Vector3(0.34, 1.34, 0)
-	add_child(_swing_arm)
-	var arm := MeshInstance3D.new()
-	var arm_mesh := CapsuleMesh.new()
-	arm_mesh.radius = 0.09
-	arm_mesh.height = 0.62
-	arm.mesh = arm_mesh
-	arm.material_override = cloth
-	arm.position = Vector3(0, -0.3, 0)
-	_swing_arm.add_child(arm)
-
-	var other := MeshInstance3D.new()
-	var other_mesh := CapsuleMesh.new()
-	other_mesh.radius = 0.09
-	other_mesh.height = 0.62
-	other.mesh = other_mesh
-	other.material_override = cloth
-	other.position = Vector3(-0.34, 1.04, 0)
-	add_child(other)
-
-	_back_socket = Node3D.new()
-	_back_socket.name = "Socket_Back"
-	_back_socket.position = Vector3(-0.02, 1.16, -0.26)
-	_back_socket.rotation = Vector3(0.25, 0.0, -0.55)
-	add_child(_back_socket)
-
-	_hand_socket = Node3D.new()
-	_hand_socket.name = "Socket_Hand"
-	_hand_socket.position = Vector3(0.36, 1.02, 0.26)
-	_hand_socket.rotation = Vector3(0.0, 0.0, 0.0)
-	add_child(_hand_socket)
 
 
 func _build_sword() -> void:
@@ -202,6 +154,9 @@ func _physics_process(delta: float) -> void:
 		rotation.y = lerp_angle(rotation.y, yaw, clampf(RaadSpec.TURN_RATE * delta, 0.0, 1.0))
 
 	move_and_slide()
+	if hero_model != null:
+		var speed_now := Vector2(velocity.x, velocity.z).length()
+		hero_model.animate(delta, speed_now, _state_name(), state_elapsed)
 
 
 var _prev_keys := {}
@@ -272,6 +227,15 @@ func _end_action() -> void:
 
 
 # ---------------------------------------------------------------- actions
+
+func _state_name() -> String:
+	match state:
+		State.LIGHT: return "light"
+		State.HEAVY: return "heavy"
+		State.DODGE: return "dodge"
+		State.HITSTUN: return "hitstun"
+	return "idle"
+
 
 func can_act() -> bool:
 	return state == State.IDLE
