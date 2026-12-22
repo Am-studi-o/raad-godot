@@ -103,3 +103,27 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  smoke:
+    # Runs against the live site, so it comes after deploy, not before it: a failing smoke does not
+    # stop this publish, it says loudly that what just went live is broken.
+    needs: deploy
+    if: github.ref == 'refs/heads/realistic'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Playwright
+        run: |
+          npm i -D playwright@1 >/dev/null 2>&1
+          npx playwright install --with-deps chromium >/dev/null 2>&1
+      - name: Smoke the published build
+        run: node smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke
+          path: smoke.png
+          retention-days: 14
