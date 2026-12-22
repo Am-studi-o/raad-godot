@@ -9,6 +9,8 @@ var village: RaadVillage
 var player: RaadPlayer
 var rig: RaadCameraRig
 var enemy: RaadEnemy
+var stage: RaadStage
+var _focus_tick := 0.0
 var hud: RaadHud
 
 var _built := {}
@@ -85,17 +87,27 @@ func _build_world() -> void:
 	add_child(rig)
 	player.camera_rig = rig
 
-	enemy = RaadEnemy.new()
-	enemy.name = "Enemy"
-	enemy.player = player
-	enemy.spawn_position = Vector3(9.0, 0.2, 2.0)
-	enemy.position = enemy.spawn_position
-	add_child(enemy)
+	stage = RaadStage.new()
+	stage.name = "Stage"
+	add_child(stage)
+	stage.setup(player)
 
 	hud = RaadHud.new()
 	hud.name = "HUD"
 	add_child(hud)
-	hud.bind(player, enemy)
+	hud.bind(player, null)
+
+
+func _process(delta: float) -> void:
+	# the HUD talks about the enemy the player is actually fighting, so it follows the closest one
+	_focus_tick += delta
+	if _focus_tick < 0.5 or stage == null:
+		return
+	_focus_tick = 0.0
+	var focus := stage.focus_enemy()
+	if focus != enemy:
+		enemy = focus
+		hud.bind(player, enemy)
 
 
 func _report() -> void:
@@ -137,8 +149,12 @@ func _validate() -> void:
 		problems.append("player missing")
 	elif player.sword == null:
 		problems.append("player sword missing")
-	if enemy == null:
-		problems.append("enemy missing")
+	if stage == null:
+		problems.append("stage missing")
+	else:
+		print("[RAAD-GODOT] stage %s" % stage.summary())
+		for p in stage.problems():
+			problems.append("stage: " + p)
 	if rig == null or rig.camera == null:
 		problems.append("camera rig missing")
 
@@ -221,12 +237,14 @@ func _shot(path: String) -> void:
 	await get_tree().create_timer(1.2).timeout
 	if _arg("--aerial") == "" and _arg("--head") == "":
 		player.rotation.y = -PI * 0.5
-		enemy.position = Vector3(5.2, 0.2, 2.6)
+		if enemy != null:
+			enemy.position = Vector3(5.2, 0.2, 2.6)
 		rig.yaw = -PI * 0.5 + 0.30
 	if _arg("--head") != "":
 		_head_shot()
 	if _arg("--enemy") != "":
-		enemy.global_position = player.global_position + Vector3(3.0, 0.1, -1.2)
+		if enemy != null:
+			enemy.global_position = player.global_position + Vector3(3.0, 0.1, -1.2)
 	if _arg("--walk") != "":
 		player.touch_move = Vector2(0.0, 1.0)
 		await get_tree().create_timer(0.55).timeout

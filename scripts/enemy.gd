@@ -44,7 +44,7 @@ func _build() -> void:
 	hero = RaadHeroModel.new()
 	hero.name = "EnemyModel"
 	add_child(hero)
-	if not hero.build(RaadHeroModel.MODEL, Color(0.09, 0.09, 0.11, 1.0), 1.8, true):
+	if not hero.build(RaadHeroModel.MODEL, Color(0.11, 0.11, 0.13, 1.0), 1.85):
 		hero.queue_free()
 		hero = null
 		_body_material = StandardMaterial3D.new()
@@ -192,6 +192,27 @@ func _die() -> void:
 	_respawn = 4.0
 	visible = false
 	defeated.emit()
+
+
+## Puts a recycled body back on the field at a new spot (the stage pool calls this).
+func reset_for_spawn(pos: Vector3) -> void:
+	_dead = false
+	health = RaadSpec.ENEMY_HIT_POINTS
+	_stun = 0.0
+	_windup = -1.0
+	_attack_cd = 0.0
+	_respawn = 0.0
+	spawn_position = pos
+	global_position = pos
+	velocity = Vector3.ZERO
+	visible = true
+	set_physics_process(true)
+	_update_bar()
+	health_changed.emit(health, RaadSpec.ENEMY_HIT_POINTS)
+
+
+func is_dead() -> bool:
+	return _dead
 
 
 func _revive() -> void:

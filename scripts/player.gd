@@ -36,9 +36,11 @@ var _swing_arm: Node3D
 var hero_model: RaadHeroModel
 
 # the sword is placed on the rig's bones every frame, so it moves with the hand and never floats
-const HAND_GRIP := Transform3D(Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0)), Vector3.ZERO)
-const BACK_CARRY := Transform3D(Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0)), Vector3(0.06, 0.12, 0.16))
+# bone axes on this rig: +Y up the bone, +X forward, +Z to the character's right
+var HAND_GRIP := Transform3D(Basis(), Vector3(0.0, 0.04, 0.0))
+var BACK_CARRY := Transform3D(Basis(Vector3(1, 0, 0), deg_to_rad(140.0)), Vector3(-0.16, 0.30, 0.12))
 var _sword_follow := 0.0
+var _printed_bones := false
 
 
 func _ready() -> void:
@@ -103,6 +105,7 @@ func _build_sword() -> void:
 	sword.name = "Sword"
 	add_child(sword)
 	sword.build()
+	sword.scale = Vector3(0.8, 0.8, 0.8)
 	sword.back_socket = _back_socket
 	sword.hand_socket = _hand_socket
 	sword.sheathe(true)
@@ -239,14 +242,22 @@ func _end_action() -> void:
 func _update_sword_on_bones(delta: float) -> void:
 	if sword == null or hero_model == null:
 		return
-	var hand := hero_model.bone("RightHand")
-	var spine := hero_model.bone("Spine2")
-	if hand == null or spine == null:
+	if not hero_model.has_bone("RightHand") or not hero_model.has_bone("Spine2"):
 		return
 	var wanted := 1.0 if sword.drawn else 0.0
 	_sword_follow = move_toward(_sword_follow, wanted, delta / 0.10)
-	var carry := spine.global_transform * BACK_CARRY
-	var grip := hand.global_transform * HAND_GRIP
+	if not _printed_bones:
+		_printed_bones = true
+		var hb := hero_model.bone_transform("RightHand")
+		var sb := hero_model.bone_transform("Spine2")
+		print("[RAAD-BONES] hand x=%s y=%s z=%s origin=%s" % [str(hb.basis.x), str(hb.basis.y), str(hb.basis.z), str(hb.origin)])
+		print("[RAAD-BONES] spine x=%s y=%s z=%s origin=%s" % [str(sb.basis.x), str(sb.basis.y), str(sb.basis.z), str(sb.origin)])
+	var spine_bone := hero_model.bone_transform("Spine2")
+	spine_bone.basis = spine_bone.basis.orthonormalized()
+	var hand_bone := hero_model.bone_transform("RightHand")
+	hand_bone.basis = hand_bone.basis.orthonormalized()
+	var carry := spine_bone * BACK_CARRY
+	var grip := hand_bone * HAND_GRIP
 	sword.global_transform = carry.interpolate_with(grip, smoothstep(0.0, 1.0, _sword_follow))
 
 

@@ -1,27 +1,32 @@
 class_name RaadHeroModel
 extends Node3D
-## A rigged character from assets/characters (Mixamo skeleton, no animation clips in the glb).
-## Everything here is procedural: idle breathing, walk/run cycle, attack twist, hit recoil - the glb has
-## no clips, so the movement lives in this file, the same way the Unity slice drove its rig by code.
-## The sword modelled inside the glb is hidden: the player carries RaadSword instead.
-## The model's head has no face texture (flat skin material), so a hood and a shadowed face are built
-## over it here; without them the head reads as a blank ball on screen.
+## The real RAAD knight (assets/characters/knight_rigged_120k.glb: 120k triangles, one skin,
+## 22 Mixamo bones, one material with an embedded JPEG, no animation clips).
+## Because the file carries no clips, the movement is written here: idle breathing, walk/run cycle,
+## attack twist, dodge lean and hit recoil, all applied to the Skeleton3D's bone poses.
+## If a model arrives that does carry clips, they are played by name instead (see _collect_clips).
 
-const MODEL := "res://assets/characters/raad_rigged_v1.glb"
-const TARGET_HEIGHT := 1.85
+const MODEL := "res://assets/characters/knight_rigged_120k.glb"
+const TARGET_HEIGHT := 1.9
 
 var root: Node3D
-var bones := {}
+var skel: Skeleton3D
+var bones := {}          # key -> {node: Node3D} for node-based rigs
+var bone_idx := {}       # key -> bone index for Skeleton3D rigs
 var _rest := {}
 var _rest_pos := {}
 var _t := 0.0
 var _phase := 0.0
-var _hood: Node3D
 var _player: AnimationPlayer
 var _clips := {}
 
+const KEYS := ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head",
+	"LeftArm", "RightArm", "LeftForeArm", "RightForeArm",
+	"LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg", "LeftFoot", "RightFoot",
+	"RightHand", "LeftHand"]
 
-func build(model_path := MODEL, tint := Color(0, 0, 0, 0), height := TARGET_HEIGHT, hood := true) -> bool:
+
+func build(model_path := MODEL, tint := Color(0, 0, 0, 0), height := TARGET_HEIGHT) -> bool:
 	var packed := load(model_path) as PackedScene
 	if packed == null:
 		push_warning("character model missing: " + model_path)
@@ -31,7 +36,6 @@ func build(model_path := MODEL, tint := Color(0, 0, 0, 0), height := TARGET_HEIG
 	# the glb faces +Z; the player's forward is -Z, so turn the model round
 	root.rotation.y = PI
 
-	# hide the sword that came inside the model: the game's own sword is the one that moves
 	for n in _all_nodes(root):
 		if String(n.name).to_lower().contains("sword") and n is Node3D:
 			(n as Node3D).visible = false
@@ -45,6 +49,8 @@ func build(model_path := MODEL, tint := Color(0, 0, 0, 0), height := TARGET_HEIG
 			if mi != null and mi.mesh != null:
 				mi.material_override = mat
 
+	_tune_materials()
+
 	var b := _measure()
 	if b.size.y > 0.01:
 		var s := height / b.size.y
@@ -52,25 +58,108 @@ func build(model_path := MODEL, tint := Color(0, 0, 0, 0), height := TARGET_HEIG
 		b = _measure()
 		root.position.y -= b.position.y
 
+	_collect_bones()
+	_collect_clips()
+	fix_absolute_rig(skel)
+	return true
+
+
+## This export writes each bone's translation as its WORLD position and the matching inverse bind
+## matrix, but keeps the bones nested in a hierarchy - so every bone is moved twice and the mesh
+## explodes into shards. Rebasing each rest to (own origin - parent origin) makes the chain add up to
+## the position the bind matrices expect, which is the pose the mesh was skinned in.
+static func fix_absolute_rig(skeleton: Skeleton3D) -> bool:
+	if skeleton == null:
+		return false
+	var count := skeleton.get_bone_count()
+	if count == 0:
+		return false
+	var origins := []
+	for i in count:
+		origins.append(skeleton.get_bone_rest(i).origin)
+	var chain := 0.0
+	for i in count:
+		var par := skeleton.get_bone_parent(i)
+		if par >= 0:
+			chain += origins[i].distance_to(origins[par])
+	var deepest := 0.0
+	for o in origins:
+		deepest = maxf(deepest, (o as Vector3).length())
+	if deepest < 0.001:
+		return false
+	if chain < deepest * 1.35:
+		return false  # already a normal local rig
+	for i in count:
+		var par := skeleton.get_bone_parent(i)
+		var local: Vector3 = origins[i] - (origins[par] if par >= 0 else Vector3.ZERO)
+		var rest := skeleton.get_bone_rest(i)
+		rest.origin = local
+		skeleton.set_bone_rest(i, rest)
+	skeleton.reset_bone_poses()
+	return true
+
+
+# ---------------------------------------------------------------- rig
+
+func _collect_bones() -> void:
 	for n in _all_nodes(root):
-		var nm := String(n.name)
-		for key in ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head",
-				"LeftArm", "RightArm", "LeftForeArm", "RightForeArm",
-				"LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg", "LeftFoot", "RightFoot",
-				"RightHand", "LeftHand"]:
+		if n is Skeleton3D and skel == null:
+			skel = n as Skeleton3D
+	if skel != null:
+		for i in skel.get_bone_count():
+			var bname := String(skel.get_bone_name(i)).replace("mixamorig_", "").replace("mixamorig:", "")
+			for key in KEYS:
+				if bname == key and not bone_idx.has(key):
+					bone_idx[key] = i
+		for key in bone_idx.keys():
+			var i: int = bone_idx[key]
+			_rest[key] = skel.get_bone_pose_rotation(i)
+			_rest_pos[key] = skel.get_bone_pose_position(i)
+		return
+	for n in _all_nodes(root):
+		var nm := String(n.name).replace("mixamorig:", "").replace("mixamorig_", "")
+		for key in KEYS:
 			if nm.ends_with(key) and not bones.has(key):
 				bones[key] = n
 	for key in bones.keys():
 		_rest[key] = (bones[key] as Node3D).rotation
 		_rest_pos[key] = (bones[key] as Node3D).position
 
-	# The Unity character GLBs ship their clips inside the file (Idle, Walk, Run, Attack, Hit, Death...).
-	# When they are there, play them by name; only fall back to the procedural cycle when they are not.
-	_collect_clips()
 
-	if hood and _clips.is_empty():
-		_build_hood()
-	return true
+func has_bone(key: String) -> bool:
+	return bone_idx.has(key) or bones.has(key)
+
+
+## World transform of a bone, for anything that has to ride the rig (the sword in the hand).
+func bone_transform(key: String) -> Transform3D:
+	if skel != null and bone_idx.has(key):
+		return skel.global_transform * skel.get_bone_global_pose(bone_idx[key])
+	if bones.has(key):
+		return (bones[key] as Node3D).global_transform
+	return global_transform
+
+
+func bone(key: String) -> Node3D:
+	return bones.get(key) as Node3D
+
+
+func _tune_materials() -> void:
+	# the export ships metallic 1 / roughness 1, which flattens every detail of the texture
+	for n in _all_nodes(root):
+		var mi := n as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var src := mi.get_active_material(i)
+			if src == null:
+				continue
+			var m := src.duplicate() as StandardMaterial3D
+			if m == null:
+				continue
+			m.metallic = 0.0
+			m.metallic_specular = 0.35
+			m.roughness = 0.72
+			mi.set_surface_override_material(i, m)
 
 
 func _collect_clips() -> void:
@@ -92,69 +181,11 @@ func has_clips() -> bool:
 	return not _clips.is_empty()
 
 
-func clip_names() -> Array:
-	return _clips.keys()
-
-
-## Plays a clip if the model has one under that name; returns false when the model has no clips,
-## which is the signal to fall back to the procedural cycle.
 func play(clip: String, blend := 0.18) -> bool:
 	if _player == null or not _clips.has(clip):
 		return false
 	_player.play(clip, blend)
 	return true
-
-
-## A hood and a shadowed face over the model's blank head: the glb ships the head with a flat skin
-## material and no face texture, and a bare ball reads as a bug on screen.
-func _build_hood() -> void:
-	var head := bones.get("Head") as Node3D
-	if head == null:
-		return
-	_hood = Node3D.new()
-	_hood.name = "Hood"
-	head.add_child(_hood)
-
-	var cloth := StandardMaterial3D.new()
-	cloth.albedo_color = Color(0.20, 0.07, 0.07)
-	cloth.roughness = 0.9
-
-	var shadow := StandardMaterial3D.new()
-	shadow.albedo_color = Color(0.05, 0.04, 0.04)
-	shadow.roughness = 1.0
-
-	# the cowl: a squashed sphere behind and over the skull
-	var cowl := MeshInstance3D.new()
-	var cowl_mesh := SphereMesh.new()
-	cowl_mesh.radius = 0.145
-	cowl_mesh.height = 0.30
-	cowl.mesh = cowl_mesh
-	cowl.material_override = cloth
-	cowl.position = Vector3(0.0, 0.045, 0.012)
-	cowl.scale = Vector3(1.12, 1.15, 1.12)
-	_hood.add_child(cowl)
-
-	# the face in shadow, a touch in front of the skull
-	var face := MeshInstance3D.new()
-	var face_mesh := SphereMesh.new()
-	face_mesh.radius = 0.105
-	face_mesh.height = 0.20
-	face.mesh = face_mesh
-	face.material_override = shadow
-	face.position = Vector3(0.0, 0.005, -0.062)
-	face.scale = Vector3(1.0, 1.05, 0.5)
-	_hood.add_child(face)
-
-	# a short mantle over the shoulders so the hood does not look stuck on
-	var mantle := MeshInstance3D.new()
-	var mantle_mesh := SphereMesh.new()
-	mantle_mesh.radius = 0.2
-	mantle_mesh.height = 0.16
-	mantle.mesh = mantle_mesh
-	mantle.material_override = cloth
-	mantle.position = Vector3(0.0, -0.05, 0.02)
-	mantle.scale = Vector3(1.35, 0.6, 1.2)
-	_hood.add_child(mantle)
 
 
 func _all_nodes(n: Node) -> Array:
@@ -185,52 +216,50 @@ func _measure() -> AABB:
 	return out
 
 
-func bone(name_key: String) -> Node3D:
-	return bones.get(name_key) as Node3D
+# ---------------------------------------------------------------- animation
 
-
-## speed: horizontal metres/second; state: "idle"/"light"/"heavy"/"dodge"/"hitstun"; t: time in that state.
 func animate(delta: float, speed: float, state: String, state_time: float) -> void:
 	_t += delta
 	if has_clips():
 		_animate_with_clips(speed, state)
 		return
+
 	var moving := speed > 0.2
 	var run := speed > 6.0
 	var rate := 9.5 if run else 5.5
 	if moving:
 		_phase += delta * rate
-	var swing := (sin(_phase) * (0.8 if run else 0.45)) if moving else 0.0
+	var swing := (sin(_phase) * (0.85 if run else 0.45)) if moving else 0.0
 	var bob := absf(sin(_phase)) * (0.05 if moving else 0.0)
-	var breath := sin(_t * 1.9) * 0.015
+	var breath := sin(_t * 1.9) * 0.012
 
-	_rot("Hips", Vector3(0.0, sin(_phase) * 0.06 if moving else 0.0, 0.0))
+	_rot("Hips", Vector3(0.0, sin(_phase) * 0.07 if moving else 0.0, 0.0))
 	_bob(bob + breath)
-	_rot("Spine", Vector3(0.03 if moving else 0.0, -swing * 0.08, 0.0))
+	_rot("Spine", Vector3(0.04 if moving else 0.0, -swing * 0.08, 0.0))
 	_rot("Spine1", Vector3(0.0, -swing * 0.10, 0.0))
 	_rot("Spine2", Vector3(0.0, -swing * 0.12, 0.0))
-	_rot("Neck", Vector3(-0.04, swing * 0.06, 0.0))
+	_rot("Neck", Vector3(-0.05, swing * 0.06, 0.0))
 	_rot("LeftUpLeg", Vector3(swing, 0.0, 0.0))
 	_rot("RightUpLeg", Vector3(-swing, 0.0, 0.0))
-	_rot("LeftLeg", Vector3(-maxf(0.0, swing) * 0.6, 0.0, 0.0))
-	_rot("RightLeg", Vector3(-maxf(0.0, -swing) * 0.6, 0.0, 0.0))
-	_rot("LeftArm", Vector3(-swing * 0.7, 0.0, 0.06))
-	_rot("RightArm", Vector3(swing * 0.7, 0.0, -0.06))
+	_rot("LeftLeg", Vector3(-maxf(0.0, swing) * 0.7, 0.0, 0.0))
+	_rot("RightLeg", Vector3(-maxf(0.0, -swing) * 0.7, 0.0, 0.0))
+	_rot("LeftArm", Vector3(-swing * 0.65, 0.0, 0.05))
+	_rot("RightArm", Vector3(swing * 0.65, 0.0, -0.05))
 
 	match state:
 		"light":
 			var k := clampf(state_time / 0.35, 0.0, 1.0)
 			var arc := sin(k * PI)
 			_rot("Spine2", Vector3(0.0, -0.9 * arc, 0.0))
-			_rot("RightArm", Vector3(-1.5 * arc, 0.0, -0.4 * arc))
-			_rot("RightForeArm", Vector3(-0.5 * arc, 0.0, 0.0))
+			_rot("RightArm", Vector3(-1.6 * arc, 0.0, -0.45 * arc))
+			_rot("RightForeArm", Vector3(-0.55 * arc, 0.0, 0.0))
 			_rot("LeftArm", Vector3(0.4 * arc, 0.0, 0.2 * arc))
 		"heavy":
 			var k2 := clampf(state_time / 0.4, 0.0, 1.0)
 			var arc2 := sin(k2 * PI)
-			_rot("Spine2", Vector3(0.1 * arc2, -1.3 * arc2, 0.0))
-			_rot("RightArm", Vector3(-2.1 * arc2, 0.0, -0.6 * arc2))
-			_rot("RightForeArm", Vector3(-0.7 * arc2, 0.0, 0.0))
+			_rot("Spine2", Vector3(0.12 * arc2, -1.3 * arc2, 0.0))
+			_rot("RightArm", Vector3(-2.2 * arc2, 0.0, -0.6 * arc2))
+			_rot("RightForeArm", Vector3(-0.75 * arc2, 0.0, 0.0))
 			_rot("LeftUpLeg", Vector3(-0.2 * arc2, 0.0, 0.0))
 		"dodge":
 			_rot("Hips", Vector3(0.25, 0.0, 0.0))
@@ -238,7 +267,7 @@ func animate(delta: float, speed: float, state: String, state_time: float) -> vo
 		"hitstun":
 			var k3 := clampf(state_time / 0.25, 0.0, 1.0)
 			_rot("Spine1", Vector3(-0.35 * (1.0 - k3), 0.0, 0.0))
-			_rot("Head", Vector3(-0.2 * (1.0 - k3), 0.0, 0.0))
+			_rot("Head", Vector3(-0.22 * (1.0 - k3), 0.0, 0.0))
 
 
 func _animate_with_clips(speed: float, state: String) -> void:
@@ -259,16 +288,27 @@ func _animate_with_clips(speed: float, state: String) -> void:
 
 
 func _rot(key: String, delta_rot: Vector3) -> void:
+	if skel != null and bone_idx.has(key):
+		var i: int = bone_idx[key]
+		var rest: Quaternion = _rest[key]
+		var q := Quaternion.from_euler(rest.get_euler() + delta_rot)
+		skel.set_bone_pose_rotation(i, q)
+		return
 	var node := bones.get(key) as Node3D
 	if node == null:
 		return
-	var rest: Vector3 = _rest[key]
-	node.rotation = rest + delta_rot
+	var rest_e: Vector3 = _rest[key]
+	node.rotation = rest_e + delta_rot
 
 
 func _bob(amount: float) -> void:
+	if skel != null and bone_idx.has("Hips"):
+		var i: int = bone_idx["Hips"]
+		var rest: Vector3 = _rest_pos["Hips"]
+		skel.set_bone_pose_position(i, rest + Vector3(0.0, amount, 0.0))
+		return
 	var hips := bones.get("Hips") as Node3D
 	if hips == null:
 		return
-	var rest: Vector3 = _rest_pos["Hips"]
-	hips.position = Vector3(rest.x, rest.y + amount, rest.z)
+	var rest_v: Vector3 = _rest_pos["Hips"]
+	hips.position = rest_v + Vector3(0.0, amount, 0.0)
