@@ -7,6 +7,8 @@ extends CharacterBody3D
 signal health_changed(current: float, maximum: float)
 signal defeated
 
+const ENEMY_MODEL := "res://assets/characters/enemies/raven_knight.glb"
+
 var health := RaadSpec.ENEMY_HIT_POINTS
 var player: RaadPlayer
 var spawn_position := Vector3.ZERO
@@ -44,7 +46,7 @@ func _build() -> void:
 	hero = RaadHeroModel.new()
 	hero.name = "EnemyModel"
 	add_child(hero)
-	if not hero.build(RaadHeroModel.MODEL, Color(0.11, 0.11, 0.13, 1.0), 1.85):
+	if not hero.build(ENEMY_MODEL, Color(0, 0, 0, 0), 1.85):
 		hero.queue_free()
 		hero = null
 		_body_material = StandardMaterial3D.new()

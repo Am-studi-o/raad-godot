@@ -42,15 +42,20 @@ func _environment() -> void:
 	sky.sky_material = sky_mat
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.22
+	env.ambient_light_energy = 0.18
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 0.60
+	env.tonemap_exposure = 0.86
 	env.glow_enabled = true
 	env.glow_intensity = 0.22
 	env.glow_bloom = 0.02
+	env.ssao_enabled = true
+	env.ssao_radius = 1.4
+	env.ssao_intensity = 2.2
+	env.ssao_power = 1.6
+	env.ssao_light_affect = 0.2
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.20, 0.21, 0.30)
-	env.fog_density = 0.0030
+	env.fog_density = 0.0024
 
 	var world_env := WorldEnvironment.new()
 	world_env.name = "WorldEnvironment"
@@ -63,6 +68,11 @@ func _environment() -> void:
 	sun.light_energy = 0.50
 	sun.rotation = Vector3(deg_to_rad(-12.0), deg_to_rad(-40.0), 0.0)
 	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.shadow_blur = 1.2
+	sun.shadow_bias = 0.02
+	sun.shadow_normal_bias = 1.0
+	sun.light_angular_distance = 0.6
 	sun.directional_shadow_max_distance = 70.0
 	add_child(sun)
 
@@ -306,7 +316,7 @@ func _shot(path: String) -> void:
 		cam.name = "FireCamera"
 		cam.fov = 58.0
 		add_child(cam)
-		cam.global_position = spot + Vector3(12.0, 5.2, 12.0)
+		cam.global_position = spot + Vector3(15.0, 9.5, 15.0)
 		cam.look_at(spot + Vector3(0.0, 3.0, 0.0), Vector3.UP)
 		cam.current = true
 		await get_tree().create_timer(2.5).timeout

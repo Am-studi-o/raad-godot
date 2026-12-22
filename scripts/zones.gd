@@ -60,16 +60,20 @@ func _tree(pos: Vector3) -> void:
 	tm.material_override = _m_bark
 	tm.position = Vector3(0, h * 0.5, 0)
 	root.add_child(tm)
-	for i in _rng.randi_range(3, 4):
-		var crown := SphereMesh.new()
-		var r := _rng.randf_range(1.0, 1.7)
-		crown.radius = r
-		crown.height = r * 1.7
-		var cm := MeshInstance3D.new()
-		cm.mesh = crown
-		cm.material_override = _m_leaf
-		cm.position = Vector3(_rng.randf_range(-0.7, 0.7), h + _rng.randf_range(-0.6, 1.2), _rng.randf_range(-0.7, 0.7))
-		root.add_child(cm)
+	# bare limbs rather than a green ball: the dead trees of the ruins, built from cylinders
+	for i in _rng.randi_range(3, 5):
+		var limb := CylinderMesh.new()
+		limb.top_radius = 0.04
+		limb.bottom_radius = 0.13
+		limb.height = _rng.randf_range(1.6, 3.0)
+		var lm := MeshInstance3D.new()
+		lm.mesh = limb
+		lm.material_override = _m_bark
+		var a := _rng.randf() * TAU
+		var tilt := _rng.randf_range(0.5, 1.1)
+		lm.position = Vector3(cos(a) * 0.4, h * _rng.randf_range(0.55, 0.92), sin(a) * 0.4)
+		lm.rotation = Vector3(sin(a) * tilt, 0.0, cos(a) * tilt)
+		root.add_child(lm)
 	_collider(root, Vector3(0, h * 0.5, 0), Vector3(0.6, h, 0.6))
 	trees += 1
 

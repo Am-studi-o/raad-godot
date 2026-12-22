@@ -7,6 +7,7 @@ extends CanvasLayer
 
 const UI := "res://assets/ui/"
 const DESIGN_H := 1080.0
+const UI_SCALE := 0.68
 
 var player: RaadPlayer
 var enemy: RaadEnemy
@@ -144,12 +145,12 @@ func _layout() -> void:
 	if vp.y <= 1.0:
 		return
 	_scale = vp.y / DESIGN_H
-	var mm := 15.9 * _scale
+	var mm := 15.9 * _scale * UI_SCALE
 
 	var bar_w := 62.0 * mm * 0.70
 	var hp_h := bar_w * 206.0 / 1748.0
 	var st_h := bar_w * 182.0 / 1725.0
-	var left := 34.0 * _scale
+	var left := 30.0 * _scale
 	_nodes["bar_health"].position = Vector2(left, 26.0 * _scale)
 	_nodes["bar_health"].size = Vector2(bar_w, hp_h)
 	var st_y := 26.0 * _scale + hp_h + 12.0 * _scale
@@ -164,7 +165,7 @@ func _layout() -> void:
 
 	var atk := 18.0 * mm
 	var small := 12.0 * mm
-	var pad := 30.0 * _scale
+	var pad := 26.0 * _scale
 	var ax := vp.x - pad - atk * 0.5
 	var ay := vp.y - pad - atk * 0.5
 	_place("Attack", Vector2(ax, ay), atk)
@@ -320,7 +321,8 @@ func _on_state(state_name: String) -> void:
 
 
 func _process(delta: float) -> void:
-	if stage != null and _enemy_label != null and enemy == null:
+	if stage != null and _enemy_label != null:
+		# the counter is the stage, not the one enemy the HUD happens to be watching
 		_enemy_label.text = "ENEMIES %d / %d" % [stage.live.size(), stage.target_total()]
 	if _toast_time > 0.0:
 		_toast_time -= delta
