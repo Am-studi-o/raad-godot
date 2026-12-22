@@ -7,6 +7,7 @@ extends CanvasLayer
 
 const UI := "res://assets/ui/"
 const DESIGN_H := 1080.0
+const DESIGN_W := 1920.0
 const UI_SCALE := 0.68
 
 var player: RaadPlayer
@@ -53,7 +54,8 @@ func _place_tag() -> void:
 	if _tag == null:
 		return
 	var vp := get_viewport().get_visible_rect().size
-	_tag.position = Vector2(vp.x - 110.0, vp.y - 24.0)
+	# top centre, above the play area and clear of the bars and the buttons: always readable
+	_tag.position = Vector2(vp.x * 0.5 - 50.0, 6.0)
 	_tag.size = Vector2(100, 16)
 
 
@@ -110,9 +112,6 @@ func _build() -> void:
 	_button("Deflect", "btn_deflect.png", 12.0)
 	_button("Heal", "btn_heal.png", 12.0)
 	_button("Jump", "btn_jump.png", 12.0)
-	_button("Map", "btn_map.png", 9.0)
-	_button("Bag", "btn_bag.png", 9.0)
-	_button("Settings", "btn_settings.png", 9.0)
 
 	_enemy_label = _label("ENEMIES 0 / 70", 22, Color(0.90, 0.84, 0.72))
 	_state_label = _label("", 20, Color(0.85, 0.80, 0.70))
@@ -151,7 +150,7 @@ const BUILD_TAG := "d88ccdf"
 func _build_tag() -> void:
 	_tag = _label("build " + BUILD_TAG, 13, Color(0.62, 0.66, 0.72))
 	_tag.name = "BuildTag"
-	_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
 
 func _label(text: String, size: int, color: Color) -> Label:
@@ -172,7 +171,12 @@ func _layout() -> void:
 	var vp := get_viewport().get_visible_rect().size
 	if vp.y <= 1.0:
 		return
-	_scale = vp.y / DESIGN_H
+	# fit both axes, then pull the whole HUD in on a portrait phone where width is the constraint
+	_scale = minf(vp.x / DESIGN_W, vp.y / DESIGN_H)
+	if vp.y > vp.x:
+		_scale *= 1.55
+	# never shrink the touch targets below a thumb
+	_scale = maxf(_scale, 0.42)
 	var mm := 15.9 * _scale * UI_SCALE
 
 	var bar_w := 62.0 * mm * 0.70
@@ -203,10 +207,6 @@ func _layout() -> void:
 	_place("Deflect", Vector2(ax + 4.0 * _scale, ay - atk * 0.60 - small * 1.55), small)
 	_place("Heal", Vector2(ax - atk * 0.60 - small * 1.55, ay + 2.0 * _scale), small)
 
-	var tiny := 9.0 * mm
-	_place("Settings", Vector2(vp.x - pad - tiny * 0.5, 40.0 * _scale + tiny * 0.5), tiny)
-	_place("Bag", Vector2(vp.x - pad - tiny * 1.7, 40.0 * _scale + tiny * 0.5), tiny)
-	_place("Map", Vector2(vp.x - pad - tiny * 2.9, 40.0 * _scale + tiny * 0.5), tiny)
 
 	var ring := 20.0 * mm
 	var knob := 9.0 * mm

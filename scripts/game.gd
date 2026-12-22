@@ -38,6 +38,63 @@ func _ready() -> void:
 				print("[PROBE] %s pos=%s" % [str(n3.get_path()), str(n3.global_position.snapped(Vector3.ONE * 0.1))])
 		get_tree().quit(0)
 		return
+	if _arg("--animcheck") != "":
+		await get_tree().create_timer(1.2).timeout
+		var ap: AnimationPlayer = null
+		for n in player.find_children("*", "AnimationPlayer", true, false):
+			ap = n as AnimationPlayer
+			break
+		if ap != null:
+			print("[ANIM] current=%s playing=%s pos=%.3f speed=%.2f libs=%s" % [
+				ap.current_animation, str(ap.is_playing()), ap.current_animation_position,
+				ap.speed_scale, str(ap.get_animation_library_list())])
+			var sk: Skeleton3D = null
+			for n3 in player.find_children("*", "Skeleton3D", true, false):
+				sk = n3 as Skeleton3D
+				break
+			if sk != null:
+				# force idle so a stray hit reaction cannot mask the test
+				if player.hero_model != null:
+					player.hero_model.play("idle", 0.0)
+				await get_tree().create_timer(0.2).timeout
+				var samples: Array = []
+				for step in 4:
+					var row := []
+					for b in [0, 6, 12, 18]:
+						row.append(sk.get_bone_global_pose(b).origin)
+					samples.append(row)
+					await get_tree().create_timer(0.18).timeout
+				var moved := 0
+				for b in 4:
+					var a0: Vector3 = samples[0][b]
+					var a3: Vector3 = samples[3][b]
+					if a0.distance_to(a3) > 0.002:
+						moved += 1
+					print("[ANIM] bone%d %s p0=%s p3=%s d=%.4f" % [b, sk.get_bone_name([0,6,12,18][b]), str(a0.snapped(Vector3.ONE*0.001)), str(a3.snapped(Vector3.ONE*0.001)), a0.distance_to(a3)])
+				print("[ANIM] bones_moving=%d/4" % moved)
+			await get_tree().create_timer(0.1).timeout
+			print("[ANIM] after0.5s pos=%.3f" % ap.current_animation_position)
+		else:
+			print("[ANIM] no AnimationPlayer on the player")
+		var ppos := player.global_position
+		var nearest := 999.0
+		var i := 0
+		for n2 in stage.live:
+			var e2 := n2 as RaadEnemy
+			if e2 == null:
+				continue
+			var d := e2.global_position.distance_to(ppos)
+			nearest = minf(nearest, d)
+			if i < 5:
+				print("[ENEMY%d] pos=%s dist=%.2f" % [i, str(e2.global_position.snapped(Vector3.ONE * 0.01)), d])
+			i += 1
+		print("[ANIM] nearest_enemy=%.2f player=%s" % [nearest, str(ppos.snapped(Vector3.ONE * 0.01))])
+		var hm := player.find_children("*", "MeshInstance3D", true, false)
+		if not hm.is_empty():
+			var box: AABB = (hm[0] as MeshInstance3D).global_transform * (hm[0] as MeshInstance3D).get_aabb()
+			print("[ANIM] hero_aabb_bottom=%.3f top=%.3f" % [box.position.y, box.position.y + box.size.y])
+		get_tree().quit(0)
+		return
 	if _arg("--diag") != "":
 		_diag_meshes()
 	elif _arg("--validate") != "":
@@ -589,6 +646,11 @@ func _shot(path: String) -> void:
 		await get_tree().create_timer(2.0).timeout
 		var ims := get_viewport().get_texture().get_image()
 		var es := ims.save_png(path)
+		if _arg("--shot2") != "":
+			await get_tree().create_timer(0.6).timeout
+			var ims2 := get_viewport().get_texture().get_image()
+			var es2 := ims2.save_png(_arg("--shot2"))
+			print("[RAAD-GODOT] shot2=%s err=%d" % [_arg("--shot2"), es2])
 		print("[RAAD-GODOT] street_shot player=%s %s" % [str(p0), stage.summary()])
 		print("[RAAD-GODOT] shot=%s err=%d" % [path, es])
 		get_tree().quit(0 if es == OK else 1)
