@@ -24,10 +24,29 @@ func _ready() -> void:
 	_environment()
 	_build_world()
 	_report()
-	if _arg("--validate") != "":
+	if _arg("--diag") != "":
+		_diag_meshes()
+	elif _arg("--validate") != "":
 		_validate()
 	elif _arg("--shot") != "":
 		_shot(_arg("--shot"))
+
+
+## Every mesh that is either very wide or sitting high up: the sky panels came from somewhere.
+func _diag_meshes() -> void:
+	var stack: Array = [self]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+		var mi := n as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		var box: AABB = mi.global_transform * mi.get_aabb()
+		if box.size.x > 50.0 or box.size.z > 50.0 or box.size.y > 50.0 or box.position.y > 40.0:
+			print("[DIAG] %s mesh=%s pos=%s size=%s aabb_y=%.1f" % [
+				str(mi.get_path()), mi.mesh.get_class(), str(mi.global_position.snapped(Vector3.ONE * 0.1)),
+				str(box.size.snapped(Vector3.ONE * 0.1)), box.position.y])
 
 
 func _environment() -> void:

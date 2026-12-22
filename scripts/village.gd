@@ -461,6 +461,13 @@ func _build_landmarks() -> void:
 		{"piece": "Bell_Tower", "pos": Vector3(-22, 0, 19.5), "fit": Vector2(6, 6)},
 		{"piece": "Gazebo", "pos": Vector3(32, 0, 13), "fit": Vector2(7, 7)},
 		{"piece": "Blacksmith", "pos": Vector3(48, 0, -8), "fit": Vector2(9, 7)},
+		{"piece": "Inn", "pos": Vector3(-38, 0, 32.5), "fit": Vector2(14, 10)},
+		{"piece": "Sawmill", "pos": Vector3(42, 0, 32.5), "fit": Vector2(13, 10)},
+		{"piece": "Stable", "pos": Vector3(-40, 0, 19.5), "fit": Vector2(13, 9)},
+		{"piece": "Inn", "pos": Vector3(76, 0, 32.5), "fit": Vector2(13, 9)},
+		{"piece": "Well", "pos": Vector3(4, 0, 6.5), "fit": Vector2(3.6, 3.6)},
+		{"piece": "MarketStand_1", "pos": Vector3(13, 0, 6.5), "fit": Vector2(4.6, 3.2)},
+		{"piece": "MarketStand_2", "pos": Vector3(17.5, 0, 6.5), "fit": Vector2(4.6, 3.2)},
 	]
 	for spot in spots:
 		_landmark_spots.append(spot["pos"])
