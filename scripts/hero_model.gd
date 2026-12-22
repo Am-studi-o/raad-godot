@@ -194,8 +194,10 @@ func attach_library(path := "res://assets/anim/clips.res") -> int:
 		_player = AnimationPlayer.new()
 		_player.name = "RaadClips"
 		add_child(_player)
-		if not _player.has_animation_library("raad"):
-			_player.add_animation_library("raad", lib)
+	# the library goes on whichever player we ended up with: the GLB has none, but if one ever ships
+	# inside the model this must still attach, or every clip name resolves to nothing
+	if not _player.has_animation_library("raad"):
+		_player.add_animation_library("raad", lib)
 	for key in lib.get_animation_list():
 		_clips[String(key)] = true
 	if _player.has_animation("raad/idle"):
@@ -210,7 +212,10 @@ func has_clips() -> bool:
 func play(clip: String, blend := 0.18) -> bool:
 	if _player == null or not _clips.has(clip):
 		return false
-	_player.play(clip, blend)
+	var want := clip
+	if _player.has_animation_library("raad") and _player.has_animation("raad/" + clip):
+		want = "raad/" + clip
+	_player.play(want, blend)
 	return true
 
 
