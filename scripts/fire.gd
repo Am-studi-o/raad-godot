@@ -79,7 +79,7 @@ func build() -> void:
 
 	var smoke_quad := QuadMesh.new()
 	smoke_quad.size = Vector2(0.8, 0.8)
-	smoke = _puffs(14, 2.8, smoke_quad, Color(0.28, 0.27, 0.26, 0.42), Color(0.06, 0.06, 0.07, 0.0), 1.1, false)
+	smoke = _puffs(10, 2.4, smoke_quad, Color(0.42, 0.42, 0.45, 0.16), Color(0.20, 0.20, 0.23, 0.0), 1.0, false)
 	add_child(smoke)
 
 	var spark_quad := QuadMesh.new()

@@ -256,6 +256,8 @@ func _piece(name: String) -> Node3D:
 		return (_piece_cache[name] as PackedScene).instantiate() as Node3D
 	var path := PIECE_DIR + name + ".glb"
 	if not ResourceLoader.exists(path):
+		path = "res://assets/fantasy/" + name + ".glb"
+	if not ResourceLoader.exists(path):
 		push_warning("missing village piece: " + path)
 		return null
 	var packed := load(path) as PackedScene
@@ -294,9 +296,11 @@ func _local_box(n: Node, xform: Transform3D = Transform3D.IDENTITY) -> AABB:
 
 func _kit_house(width: float, seed_value: int) -> Node3D:
 	var k := 1.0
-	var names := ["House_1.glb", "House_2.glb", "House_3.glb", "House_4.glb", "Inn.glb", "house_small_mobile.glb", "house_medium_mobile.glb"]
-	var file: String = names[seed_value % names.size()]
-	var path := "res://assets/village_kit/" + file
+	var names := ["fantasy_house_01", "fantasy_house_02", "fantasy_house_03", "tower_house",
+		"fantasy_inn", "fantasy_house_01", "big_building", "fantasy_house_02"]
+	var base: String = names[seed_value % names.size()]
+	var file: String = base + ".glb"
+	var path := "res://assets/fantasy/" + file
 	if not ResourceLoader.exists(path):
 		return null
 	var packed := load(path) as PackedScene
@@ -305,7 +309,8 @@ func _kit_house(width: float, seed_value: int) -> Node3D:
 	var root := Node3D.new()
 	root.name = "House"
 	var piece := packed.instantiate() as Node3D
-	piece.rotation.x = -PI * 0.5
+	if path.contains("/village_kit/"):
+		piece.rotation.x = -PI * 0.5
 	root.add_child(piece)
 	# stand it on the ground and size it to the slot
 	var box := _local_box(root)
@@ -549,17 +554,23 @@ func _near_landmark(x: float, z: float, margin: float) -> bool:
 
 func _build_landmarks() -> void:
 	var spots := [
-		{"piece": "Mill", "pos": Vector3(-26, 0, 6.5), "fit": Vector2(11, 8)},
-		{"piece": "Bell_Tower", "pos": Vector3(-22, 0, 19.5), "fit": Vector2(6, 6)},
-		{"piece": "Gazebo", "pos": Vector3(32, 0, 13), "fit": Vector2(7, 7)},
-		{"piece": "Blacksmith", "pos": Vector3(48, 0, -8), "fit": Vector2(9, 7)},
-		{"piece": "Inn", "pos": Vector3(-38, 0, 32.5), "fit": Vector2(14, 10)},
-		{"piece": "Sawmill", "pos": Vector3(42, 0, 32.5), "fit": Vector2(13, 10)},
-		{"piece": "Stable", "pos": Vector3(-40, 0, 19.5), "fit": Vector2(13, 9)},
-		{"piece": "Inn", "pos": Vector3(76, 0, 32.5), "fit": Vector2(13, 9)},
+		{"piece": "fantasy_sawmill", "pos": Vector3(-26, 0, 6.5), "fit": Vector2(11, 8)},
+		{"piece": "bell_tower", "pos": Vector3(-22, 0, 19.5), "fit": Vector2(6, 6)},
+		{"piece": "gazebo", "pos": Vector3(32, 0, 13), "fit": Vector2(7, 7)},
+		{"piece": "blacksmith", "pos": Vector3(48, 0, -8), "fit": Vector2(9, 7)},
+		{"piece": "fantasy_inn", "pos": Vector3(-38, 0, 32.5), "fit": Vector2(14, 10)},
+		{"piece": "fantasy_sawmill", "pos": Vector3(42, 0, 32.5), "fit": Vector2(13, 10)},
+		{"piece": "fantasy_stable", "pos": Vector3(-40, 0, 19.5), "fit": Vector2(13, 9)},
+		{"piece": "fantasy_inn", "pos": Vector3(76, 0, 32.5), "fit": Vector2(13, 9)},
 		{"piece": "Well", "pos": Vector3(4, 0, 6.5), "fit": Vector2(3.6, 3.6)},
 		{"piece": "MarketStand_1", "pos": Vector3(13, 0, 6.5), "fit": Vector2(4.6, 3.2)},
 		{"piece": "MarketStand_2", "pos": Vector3(17.5, 0, 6.5), "fit": Vector2(4.6, 3.2)},
+		{"piece": "stone_tower_01", "pos": Vector3(-14, 0, 43.5), "fit": Vector2(7, 7)},
+		{"piece": "stone_tower_02", "pos": Vector3(58, 0, 43.5), "fit": Vector2(7, 7)},
+		{"piece": "round_tower", "pos": Vector3(88, 0, 6.5), "fit": Vector2(7, 7)},
+		{"piece": "watch_tower", "pos": Vector3(88, 0, 19.5), "fit": Vector2(6, 6)},
+		{"piece": "chapel_temple", "pos": Vector3(4, 0, 32.5), "fit": Vector2(11, 9)},
+		{"piece": "town_center", "pos": Vector3(30, 0, 19.5), "fit": Vector2(10, 8)},
 	]
 	for spot in spots:
 		_landmark_spots.append(spot["pos"])

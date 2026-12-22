@@ -114,7 +114,7 @@ func _diag_meshes() -> void:
 		if mi == null or mi.mesh == null:
 			continue
 		var box: AABB = mi.global_transform * mi.get_aabb()
-		if box.size.x > 50.0 or box.size.z > 50.0 or box.size.y > 50.0 or box.position.y > 40.0:
+		if box.size.x > 20.0 or box.size.z > 20.0 or box.size.y > 20.0 or box.position.y > 20.0:
 			var own := mi.mesh.get_aabb()
 			var matname := "-"
 			var mo := mi.get_active_material(0)
