@@ -14,6 +14,26 @@ var sparks: GPUParticles3D
 var _t := 0.0
 var _seed := 0.0
 
+static var _soft: GradientTexture2D
+
+
+## A soft round puff drawn in code, so a flame particle reads as a lick of fire instead of a square.
+static func soft_texture() -> GradientTexture2D:
+	if _soft != null:
+		return _soft
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 1))
+	g.set_color(1, Color(1, 1, 1, 0))
+	var t := GradientTexture2D.new()
+	t.gradient = g
+	t.fill = GradientTexture2D.FILL_RADIAL
+	t.fill_from = Vector2(0.5, 0.5)
+	t.fill_to = Vector2(1.0, 0.5)
+	t.width = 64
+	t.height = 64
+	_soft = t
+	return t
+
 
 static func spawn(parent: Node3D, pos: Vector3, scale_factor := 1.0) -> RaadFire:
 	var f := RaadFire.new()
@@ -67,6 +87,8 @@ func _puffs(amount: int, life: float, mesh: Mesh, start: Color, end: Color, rise
 	mat.albedo_color = Color(1, 1, 1, 0.62 if additive else 0.5)
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	mat.vertex_color_use_as_albedo = true
+	mat.albedo_texture = soft_texture()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.disable_receive_shadows = true
 	mesh.surface_set_material(0, mat)
 

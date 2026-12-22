@@ -98,7 +98,8 @@ func _build() -> void:
 	_button("Settings", "btn_settings.png", 9.0)
 
 	_enemy_label = _label("ENEMIES 0 / 70", 22, Color(0.90, 0.84, 0.72))
-	_state_label = _label("idle", 20, Color(0.85, 0.80, 0.70))
+	_state_label = _label("", 20, Color(0.85, 0.80, 0.70))
+	_state_label.visible = false
 	_toast = _label("", 22, Color(0.95, 0.88, 0.70))
 
 

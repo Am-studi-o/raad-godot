@@ -6,7 +6,7 @@ extends Node3D
 ## attack twist, dodge lean and hit recoil, all applied to the Skeleton3D's bone poses.
 ## If a model arrives that does carry clips, they are played by name instead (see _collect_clips).
 
-const MODEL := "res://assets/characters/knight_rigged_120k.glb"
+const MODEL := "res://assets/characters/knight_final.glb"
 const TARGET_HEIGHT := 1.9
 
 var root: Node3D
@@ -18,6 +18,7 @@ var _rest_pos := {}
 var _t := 0.0
 var _phase := 0.0
 var _player: AnimationPlayer
+var clip_count := 0
 var _clips := {}
 
 const KEYS := ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head",
@@ -61,6 +62,7 @@ func build(model_path := MODEL, tint := Color(0, 0, 0, 0), height := TARGET_HEIG
 	_collect_bones()
 	_collect_clips()
 	fix_absolute_rig(skel)
+	clip_count = attach_library()
 	return true
 
 
@@ -160,7 +162,7 @@ func _tune_materials() -> void:
 			m.metallic_specular = 0.35
 			m.roughness = 0.72
 			# the export's texture is very dark; lift it so the hero reads against the dusk
-			m.albedo_color = m.albedo_color * 1.45
+			m.albedo_color = m.albedo_color * 1.65
 			m.emission_enabled = false
 			mi.set_surface_override_material(i, m)
 
@@ -178,6 +180,26 @@ func _collect_clips() -> void:
 		if key.begins_with("RESET"):
 			continue
 		_clips[key] = true
+
+
+## The Mixamo clips retargeted onto this skeleton (tools/make_clips.gd builds the library).
+func attach_library(path := "res://assets/anim/clips.res") -> int:
+	if not ResourceLoader.exists(path):
+		return 0
+	var lib := load(path) as AnimationLibrary
+	if lib == null:
+		return 0
+	if _player == null:
+		_player = AnimationPlayer.new()
+		_player.name = "RaadClips"
+		add_child(_player)
+		if not _player.has_animation_library("raad"):
+			_player.add_animation_library("raad", lib)
+	for key in lib.get_animation_list():
+		_clips[String(key)] = true
+	if _player.has_animation("raad/idle"):
+		_player.play("raad/idle")
+	return lib.get_animation_list().size()
 
 
 func has_clips() -> bool:
@@ -274,6 +296,26 @@ func animate(delta: float, speed: float, state: String, state_time: float) -> vo
 
 
 func _animate_with_clips(speed: float, state: String) -> void:
+	var want := "raad/idle"
+	if state == "light" or state == "heavy":
+		want = "raad/attack"
+	elif state == "hitstun":
+		want = "raad/hit"
+	elif state == "dodge":
+		want = "raad/dodge"
+	elif state == "dead":
+		want = "raad/death"
+	elif speed > 6.0:
+		want = "raad/sprint"
+	elif speed > 2.4:
+		want = "raad/run"
+	elif speed > 0.25:
+		want = "raad/walk"
+	if _player == null:
+		return
+	if _player.current_animation != want:
+		_player.play(want, 0.22)
+	return
 	match state:
 		"light", "heavy":
 			play("Attack", 0.08)

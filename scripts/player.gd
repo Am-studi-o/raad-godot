@@ -264,6 +264,7 @@ func _update_sword_on_bones(delta: float) -> void:
 	var carry := spine_bone * BACK_CARRY
 	var grip := hand_bone * HAND_GRIP
 	sword.global_transform = carry.interpolate_with(grip, smoothstep(0.0, 1.0, _sword_follow))
+	sword.visible = _sword_follow > 0.02
 
 
 func _state_name() -> String:

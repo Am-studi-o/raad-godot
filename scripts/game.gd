@@ -12,6 +12,7 @@ var enemy: RaadEnemy
 var stage: RaadStage
 var _dressing := {}
 var fires := 0
+var fire_spot := Vector3.ZERO
 var _focus_tick := 0.0
 var hud: RaadHud
 
@@ -77,7 +78,7 @@ func _environment() -> void:
 	var rim := DirectionalLight3D.new()
 	rim.name = "Rim"
 	rim.light_color = Color(0.66, 0.78, 1.0)
-	rim.light_energy = 0.75
+	rim.light_energy = 1.05
 	rim.rotation = Vector3(deg_to_rad(-22.0), deg_to_rad(150.0), 0.0)
 	rim.shadow_enabled = false
 	add_child(rim)
@@ -142,10 +143,19 @@ func _light_the_fires() -> void:
 		if lit >= 5:
 			break
 		var p: Vector3 = h.global_position
+		for ch in (h as Node).get_children():
+			if ch is CollisionShape3D:
+				p = (ch as CollisionShape3D).global_position
+				break
 		if p.distance_to(here) < 6.0:
 			continue
-		RaadFire.spawn(self, p + Vector3(0.0, 0.6, 0.0), 1.0)
-		RaadFire.spawn(self, p + Vector3(0.0, 3.6, 0.0), 1.5)
+		var out := player.global_position - p
+		out.y = 0.0
+		out = out.normalized() * 3.6
+		RaadFire.spawn(self, p + out + Vector3(0.0, 0.4, 0.0), 2.1)
+		RaadFire.spawn(self, p + Vector3(0.0, 3.9, 0.0), 2.8)
+		if lit == 0:
+			fire_spot = p
 		lit += 1
 	for i in 6:
 		var along := 8.0 + i * 7.0
@@ -174,6 +184,9 @@ func _report() -> void:
 	if player != null:
 		for n in player.find_children("Socket_*", "Node3D", true, false):
 			sockets += 1
+	print("[RAAD-GODOT] player=present clips=%d model=%s" % [
+		(player.hero_model.clip_count if player != null and player.hero_model != null else 0),
+		("knight_final" if player != null and player.hero_model != null and player.hero_model.clip_count > 0 else "fallback")])
 	print("[RAAD-GODOT] player=present sword=%s sockets=%d" % [
 		"back" if (player != null and player.sword != null and not player.sword.drawn) else "unknown", sockets])
 	print("[RAAD-GODOT] enemy=present hp=%d" % int(RaadSpec.ENEMY_HIT_POINTS))
@@ -283,6 +296,26 @@ func _aerial() -> void:
 
 
 func _shot(path: String) -> void:
+	if _arg("--fire") != "":
+		# stand the player back from a burning house and look straight at it
+		var spot := fire_spot
+		if spot == Vector3.ZERO:
+			spot = player.global_position
+		player.global_position = spot + Vector3(9.0, 0.2, 9.0)
+		var cam := Camera3D.new()
+		cam.name = "FireCamera"
+		cam.fov = 58.0
+		add_child(cam)
+		cam.global_position = spot + Vector3(12.0, 5.2, 12.0)
+		cam.look_at(spot + Vector3(0.0, 3.0, 0.0), Vector3.UP)
+		cam.current = true
+		await get_tree().create_timer(2.5).timeout
+		var imf := get_viewport().get_texture().get_image()
+		var ef := imf.save_png(path)
+		print("[RAAD-GODOT] fire_shot spot=%s %s" % [str(spot), stage.summary()])
+		print("[RAAD-GODOT] shot=%s err=%d" % [path, ef])
+		get_tree().quit(0 if ef == OK else 1)
+		return
 	if _arg("--gate") != "":
 		var gi := int(_arg("--gate"))
 		var g: Dictionary = stage.gates[clampi(gi, 0, stage.gates.size() - 1)]
