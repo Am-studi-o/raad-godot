@@ -563,10 +563,15 @@ func _shot(path: String) -> void:
 		var x := 14.0
 		if _arg("--street-x") != "":
 			x = float(_arg("--street-x"))
+		await get_tree().create_timer(3.2).timeout
+		for n0 in stage.live:
+			var e0 := n0 as RaadEnemy
+			if e0 != null:
+				e0.show_bar(false)
 		if not stage.live.is_empty():
-			var e0: RaadEnemy = stage.live[0]
-			e0.global_position = Vector3(x + 9.0, 0.2, 2.6)
-			e0.show_bar(false)
+			var e0b: RaadEnemy = stage.live[0]
+			e0b.global_position = Vector3(x + 8.0, 0.2, 2.2)
+			e0b.show_bar(false)
 		var p0 := Vector3(x, 0.1, 1.0)
 		player.global_position = p0
 		player.rotation.y = PI * 0.5
