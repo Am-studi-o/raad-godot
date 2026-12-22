@@ -24,6 +24,20 @@ func _ready() -> void:
 	_environment()
 	_build_world()
 	_report()
+	if _arg("--probe") != "":
+		var target := Vector3(12.0, 0.4, 2.0)
+		var st2: Array = [self]
+		while not st2.is_empty():
+			var n2: Node = st2.pop_back()
+			for c2 in n2.get_children():
+				st2.append(c2)
+			var n3 := n2 as Node3D
+			if n3 == null:
+				continue
+			if n3.global_position.distance_to(target) < 7.0 and (n3 is MeshInstance3D):
+				print("[PROBE] %s pos=%s" % [str(n3.get_path()), str(n3.global_position.snapped(Vector3.ONE * 0.1))])
+		get_tree().quit(0)
+		return
 	if _arg("--diag") != "":
 		_diag_meshes()
 	elif _arg("--validate") != "":
@@ -183,6 +197,7 @@ func _build_world() -> void:
 		return
 	_light_the_fires()
 	_light_beams()
+	_night_sky()
 	hud = RaadHud.new()
 	hud.name = "HUD"
 	add_child(hud)
@@ -233,6 +248,12 @@ func _light_the_fires() -> void:
 		var along := 8.0 + i * 7.0
 		var side := 3.6 if i % 2 == 0 else -3.6
 		RaadFire.spawn(self, here + Vector3(side, 0.3, -along), 0.55)
+	# burning roofs down the main street, so the view down it is lit from both sides
+	for i in 4:
+		var bx := 18.0 + float(i) * 13.0
+		var bz := 5.5 if i % 2 == 0 else -5.5
+		RaadFire.spawn(self, Vector3(bx, 4.2, bz), 1.9)
+		RaadFire.spawn(self, Vector3(bx + 0.6, 0.35, bz * 1.4), 0.8)
 	fires = RaadFire.all.size()
 	var budget := RaadFireBudget.new()
 	budget.name = "FireBudget"
@@ -240,35 +261,102 @@ func _light_the_fires() -> void:
 
 
 ## The red column over the castle and the blue columns on the gates: emissive cylinders, cheap on a phone.
+const BEAM_SHADER := """
+shader_type spatial;
+render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+uniform vec4 tint : source_color = vec4(1.0, 0.2, 0.2, 0.55);
+void fragment() {
+	float up = clamp(UV.y, 0.0, 1.0);
+	float rim = 1.0 - abs(dot(NORMAL, VIEW));
+	ALBEDO = tint.rgb;
+	ALPHA = tint.a * pow(1.0 - up, 1.6) * (0.30 + 0.70 * rim);
+}
+"""
+
+
 func _beam(pos: Vector3, height: float, radius: float, color: Color) -> void:
 	var mi := MeshInstance3D.new()
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = radius
-	cyl.bottom_radius = radius * 0.55
+	cyl.bottom_radius = radius * 0.8
 	cyl.height = height
-	cyl.radial_segments = 12
+	cyl.radial_segments = 16
 	cyl.cap_top = false
 	cyl.cap_bottom = false
 	mi.mesh = cyl
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.albedo_color.a = 0.35
-	mi.material_override = m
+	var sh := Shader.new()
+	sh.code = BEAM_SHADER
+	var sm := ShaderMaterial.new()
+	sm.shader = sh
+	var c := color
+	c.a = 0.55
+	sm.set_shader_parameter("tint", c)
+	mi.material_override = sm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.position = pos + Vector3(0.0, height * 0.5, 0.0)
 	add_child(mi)
 
 
+## A star field and a moon, because a flat black sky reads as a missing skybox.
+func _night_sky() -> void:
+	var quad := QuadMesh.new()
+	quad.size = Vector2(2.4, 2.4)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_texture = RaadFire.soft_texture()
+	quad.surface_set_material(0, mat)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = quad
+	mm.instance_count = 700
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 99117
+	for i in 700:
+		var a := rng.randf_range(0.0, TAU)
+		var el := rng.randf_range(0.06, 1.35)
+		var dir := Vector3(cos(a) * cos(el), sin(el), sin(a) * cos(el))
+		var p := Vector3(100, 0, 100) + dir * 420.0
+		var sc := rng.randf_range(0.5, 2.1)
+		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, 0.0).scaled(Vector3(sc, sc, sc)), p))
+		var b := rng.randf_range(0.55, 1.0)
+		mm.set_instance_color(i, Color(0.85 * b, 0.90 * b, 1.0 * b, b))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "Stars"
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mmi)
+	# the moon: a small emissive sphere, no extra light cost
+	var moon := MeshInstance3D.new()
+	var sph := SphereMesh.new()
+	sph.radius = 9.0
+	sph.height = 18.0
+	sph.radial_segments = 16
+	sph.rings = 8
+	moon.mesh = sph
+	var mmat := StandardMaterial3D.new()
+	mmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mmat.albedo_color = Color(0.92, 0.93, 0.88)
+	mmat.emission_enabled = true
+	mmat.emission = Color(0.85, 0.88, 0.95)
+	mmat.emission_energy_multiplier = 1.4
+	moon.material_override = mmat
+	moon.position = Vector3(-160.0, 235.0, -210.0)
+	moon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(moon)
+
+
 func _light_beams() -> void:
-	_beam(Vector3(100.0, 0.0, 100.0), 150.0, 2.2, Color(0.85, 0.10, 0.10))
+	_beam(Vector3(100.0, 0.0, 100.0), 150.0, 1.1, Color(0.85, 0.10, 0.10))
 	for b in RaadBlockout.BARRIERS:
 		if not bool(b["gate"]):
 			continue
 		var p := RaadBlockout.polar(b["angle"], RaadBlockout.GATE_R)
-		_beam(Vector3(p.x, 0.0, p.y), 55.0, 1.4, Color(0.20, 0.45, 1.0))
+		_beam(Vector3(p.x, 0.0, p.y), 55.0, 0.55, Color(0.20, 0.45, 1.0))
 
 
 func _report() -> void:
@@ -475,6 +563,15 @@ func _shot(path: String) -> void:
 		var x := 14.0
 		if _arg("--street-x") != "":
 			x = float(_arg("--street-x"))
+		await get_tree().create_timer(3.2).timeout
+		for n0 in stage.live:
+			var e0 := n0 as RaadEnemy
+			if e0 != null:
+				e0.show_bar(false)
+		if not stage.live.is_empty():
+			var e0b: RaadEnemy = stage.live[0]
+			e0b.global_position = Vector3(x + 8.0, 0.2, 2.2)
+			e0b.show_bar(false)
 		var p0 := Vector3(x, 0.1, 1.0)
 		player.global_position = p0
 		player.rotation.y = PI * 0.5
