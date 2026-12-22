@@ -17,7 +17,7 @@ await page.waitForFunction(() => {
 }, null, { timeout: 180000 }).catch(() => errors.push('load: the splash never cleared within 180s'));
 
 await page.waitForTimeout(4000);
-const shot = async (path) => { try { await page.screenshot({ path, timeout: 180000, animations: 'disabled' }); return true; } catch (e) { errors.push('screenshot ' + (path||'buffer') + ': ' + e.message.split('\n')[0]); return null; } };
+const shot = async (path) => { try { return await page.screenshot(path ? { path, timeout: 180000, animations: 'disabled' } : { timeout: 180000, animations: 'disabled' }); } catch (e) { errors.push('screenshot ' + (path || 'buffer') + ': ' + e.message.split('\n')[0]); return null; } };
 await shot('smoke.png');
 
 // darkness
