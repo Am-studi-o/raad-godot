@@ -93,6 +93,9 @@ jobs:
 
   deploy:
     needs: build
+    # main is the old version of the project; the site is meant to show what realistic is doing, so
+    # only that branch publishes. A push to main still builds, it just does not overwrite the site.
+    if: github.ref == 'refs/heads/realistic'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
