@@ -53,6 +53,29 @@ jobs:
           cp /tmp/tpl/templates/* ~/.local/share/godot/export_templates/${TEMPLATE_VERSION}/
           echo "templates: $(ls ~/.local/share/godot/export_templates/${TEMPLATE_VERSION} | wc -l) files"
 
+      - name: Drop the models nothing references
+        # exclude_filter in the preset does not shrink the pck: the exporter packs the imported
+        # .scn/.ctex, not the .glb. Moving the source out before the import is what actually keeps
+        # them out of the build. hero_model.gd loads knight_final.glb; enemy.gd loads enemies/monk.glb.
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/unused
+          for f in \
+            assets/characters/knight_fixed.glb \
+            assets/characters/knight_rigged_120k.glb \
+            assets/characters/raad_rigged_v1.glb \
+            assets/characters/enemies/hound.glb \
+            assets/characters/enemies/boss.glb \
+            assets/characters/enemies/commander.glb \
+            assets/characters/enemies/raven_knight.glb \
+            assets/characters/enemies/archer.glb ; do
+            [ -f "$f" ] || continue
+            mv "$f" /tmp/unused/ || true
+            [ -f "$f.import" ] && mv "$f.import" /tmp/unused/ || true
+            echo "[RAAD-WEB] dropped $f"
+          done
+          du -sh /tmp/unused || true
+
       - name: Import assets
         run: |
           set -euo pipefail
