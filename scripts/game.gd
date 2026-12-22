@@ -141,7 +141,7 @@ func _environment() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.30, 0.32, 0.36)
-	env.ambient_light_energy = 0.16
+	env.ambient_light_energy = 0.22
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 0.86
 	env.adjustment_enabled = true
@@ -255,6 +255,13 @@ func _build_world() -> void:
 	_light_the_fires()
 	_light_beams()
 	_night_sky()
+	var moon_key := DirectionalLight3D.new()
+	moon_key.name = "MoonKey"
+	moon_key.light_color = Color(0.55, 0.66, 0.95)
+	moon_key.light_energy = 0.35
+	moon_key.rotation_degrees = Vector3(-38.0, 128.0, 0.0)
+	moon_key.shadow_enabled = false
+	add_child(moon_key)
 	hud = RaadHud.new()
 	hud.name = "HUD"
 	add_child(hud)
@@ -346,7 +353,7 @@ func _beam(pos: Vector3, height: float, radius: float, color: Color) -> void:
 	var sm := ShaderMaterial.new()
 	sm.shader = sh
 	var c := color
-	c.a = 0.55
+	c.a = 0.30
 	sm.set_shader_parameter("tint", c)
 	mi.material_override = sm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -408,12 +415,8 @@ func _night_sky() -> void:
 
 
 func _light_beams() -> void:
-	_beam(Vector3(100.0, 0.0, 100.0), 150.0, 1.1, Color(0.85, 0.10, 0.10))
-	for b in RaadBlockout.BARRIERS:
-		if not bool(b["gate"]):
-			continue
-		var p := RaadBlockout.polar(b["angle"], RaadBlockout.GATE_R)
-		_beam(Vector3(p.x, 0.0, p.y), 55.0, 0.55, Color(0.20, 0.45, 1.0))
+	_beam(Vector3(100.0, 0.0, 100.0), 120.0, 0.8, Color(0.85, 0.12, 0.12))
+	# gate columns were reading as stray blue bands with no source; the castle column carries the eye
 
 
 func _report() -> void:
