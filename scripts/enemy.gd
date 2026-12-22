@@ -95,6 +95,13 @@ func _bar(color: Color, ratio: float) -> MeshInstance3D:
 	return mi
 
 
+func show_bar(on: bool) -> void:
+	if _hp_back != null:
+		_hp_back.visible = on
+	if _hp_fill != null:
+		_hp_fill.visible = on
+
+
 func _update_bar() -> void:
 	var ratio := clampf(health / RaadSpec.ENEMY_HIT_POINTS, 0.0, 1.0)
 	if _hp_fill != null:

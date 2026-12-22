@@ -31,7 +31,8 @@ func build() -> Dictionary:
 	_build_houses()
 	_build_props()
 	_build_torches()
-	return {"houses": houses, "props": props, "landmarks": landmarks, "colliders": colliders}
+	print("[RAAD-GODOT] village_oversized_rescaled=%d" % _oversized)
+	return {"houses": houses, "props": props, "landmarks": landmarks, "colliders": colliders, "oversized": _oversized}
 
 
 # ---------------------------------------------------------------- materials
@@ -267,7 +268,32 @@ func _piece(name: String) -> Node3D:
 
 ## A house from the Quaternius village kit (CC0, assets/village_kit). The kit is Z-up and comes in at
 ## about 2.8x the village scale, so each piece is stood upright and scaled to the slot it fills.
+## Local-space bounds of a piece that is not in the tree yet: global transforms are stale until the
+## node enters the scene, and a stale transform is what blew the kit houses up to 800 m.
+func _local_box(n: Node, xform: Transform3D = Transform3D.IDENTITY) -> AABB:
+	var out := AABB()
+	var first := true
+	var t := n as Node3D
+	if t != null:
+		xform = xform * t.transform
+	var mi := n as MeshInstance3D
+	if mi != null and mi.mesh != null:
+		out = xform * mi.get_aabb()
+		first = false
+	for c in n.get_children():
+		var b := _local_box(c, xform)
+		if b.size == Vector3.ZERO:
+			continue
+		if first:
+			out = b
+			first = false
+		else:
+			out = out.merge(b)
+	return out
+
+
 func _kit_house(width: float, seed_value: int) -> Node3D:
+	var k := 1.0
 	var names := ["House_1.glb", "House_2.glb", "House_3.glb", "House_4.glb", "Inn.glb", "house_small_mobile.glb", "house_medium_mobile.glb"]
 	var file: String = names[seed_value % names.size()]
 	var path := "res://assets/village_kit/" + file
@@ -282,14 +308,18 @@ func _kit_house(width: float, seed_value: int) -> Node3D:
 	piece.rotation.x = -PI * 0.5
 	root.add_child(piece)
 	# stand it on the ground and size it to the slot
-	var box := _measure(root)
+	var box := _local_box(root)
 	var widest := maxf(box.size.x, box.size.z)
-	if widest > 0.01:
+	if widest > 0.000001:
 		# fit the slot the code-built house filled, so the street grid does not move
-		var k := width / widest
+		k = width / widest
 		piece.scale = Vector3(k, k, k)
-	box = _measure(root)
+	box = _local_box(root)
 	piece.position.y -= box.position.y
+	if k < 1.0 or k > 4000.0:
+		_oversized += 1
+	box = _local_box(root)
+	print("[KIT] %s widest=%.4f k=%.2f final=%s" % [file, widest, k, str(box.size.snapped(Vector3.ONE * 0.01))])
 	return root
 
 
@@ -335,23 +365,38 @@ func _place(name: String, pos: Vector3, yaw: float, fit_x: float, fit_z: float, 
 		return null
 	add_child(node)
 	node.rotation.y = yaw
-	var bounds := _measure(node)
+	var bounds := _local_box(node)
 	if bounds.size.x < 0.001 or bounds.size.z < 0.001:
 		node.queue_free()
 		return null
 	var s := minf(fit_x / bounds.size.x, fit_z / bounds.size.z)
 	if s > 0.01 and s < 12.0:
 		node.scale = Vector3.ONE * s
-	bounds = _measure(node)
+	bounds = _local_box(node)
 	node.position = Vector3(pos.x, pos.y - bounds.position.y, pos.z)
 	if with_collider:
-		# measure in the village's space, not the piece's: a piece-local box would land at the origin
-		var world_bounds := _measure(node, self)
+		var world_bounds := AABB(bounds.position + node.position, bounds.size)
 		var center := world_bounds.get_center()
 		var size := world_bounds.size
 		size.y = maxf(size.y, 0.2)
 		_add_box_collider(self, AABB(center - size * 0.5, size), "Collider_" + name)
 	return node
+
+
+## A kit piece whose measured bounds are wildly larger than its slot means a stray surface is
+## inflating the mesh; rescale until the piece actually fits, so it cannot hang geometry in the sky.
+func _clamp_fit(node: Node3D, fit_x: float, fit_z: float) -> float:
+	var limit := maxf(fit_x, fit_z) * 1.6
+	var fixed := 1.0
+	for i in 4:
+		var b := _measure(node, self)
+		var widest := maxf(b.size.x, b.size.z)
+		if widest <= limit or widest < 0.001:
+			break
+		var k := limit / widest
+		node.scale = node.scale * k
+		fixed *= k
+	return fixed
 
 
 func _add_box_collider(parent: Node3D, box: AABB, node_name: String) -> void:
@@ -445,6 +490,7 @@ func _build_houses() -> void:
 
 
 var _landmark_spots: Array = []
+var _oversized := 0
 
 
 func _near_landmark(x: float, z: float, margin: float) -> bool:
