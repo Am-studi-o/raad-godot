@@ -1,0 +1,417 @@
+class_name RaadVillage
+extends Node3D
+## Builds the stage 1 village from the same layout the Unity project uses (RaadSpec.STREETS / SQUARE /
+## POCKETS / ROUTE), dressed with the Quaternius Medieval Village pack (CC0, assets/village/SOURCE.md).
+## Houses are placed against the street grid, never on a single corridor: the Unity build rules learned
+## that lesson the hard way (Docs/BUILD-RULES.md, rule 5).
+## Every house and landmark gets a static box collider that matches its visible bounds.
+
+const PIECE_DIR := "res://assets/village/"
+
+var houses := 0
+var props := 0
+var colliders := 0
+var landmarks := 0
+
+var _piece_cache := {}
+var _mat_house: StandardMaterial3D
+var _mat_stone: StandardMaterial3D
+var _mat_wood: StandardMaterial3D
+var _mat_dirt: StandardMaterial3D
+var _mat_ground: StandardMaterial3D
+
+
+func build() -> Dictionary:
+	_make_materials()
+	_build_ground()
+	_build_streets()
+	_build_square()
+	_build_rampart()
+	_build_landmarks()
+	_build_houses()
+	_build_props()
+	_build_torches()
+	return {"houses": houses, "props": props, "landmarks": landmarks, "colliders": colliders}
+
+
+# ---------------------------------------------------------------- materials
+
+func _make_materials() -> void:
+	_mat_ground = _mat(Color(0.24, 0.27, 0.21))
+	_mat_dirt = _mat(Color(0.34, 0.30, 0.23))
+	_mat_stone = _mat(Color(0.44, 0.44, 0.45))
+	_mat_wood = _mat(Color(0.28, 0.21, 0.15))
+	_mat_house = _mat(Color(0.55, 0.50, 0.44))
+
+
+func _mat(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = 0.95
+	m.metallic = 0.0
+	return m
+
+
+## A little grain so the 320 m ground plane is not one flat colour under the fog.
+func _ground_material() -> StandardMaterial3D:
+	var noise := FastNoiseLite.new()
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = 0.045
+	noise.fractal_octaves = 3
+	var tex := NoiseTexture2D.new()
+	tex.noise = noise
+	tex.width = 512
+	tex.height = 512
+	tex.seamless = true
+	# keep the grain quiet: a wide gradient turns the noise into a soft tint, not camouflage
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(0.86, 0.88, 0.84))
+	ramp.set_color(1, Color(1.0, 1.0, 1.0))
+	tex.color_ramp = ramp
+	var m := _mat(Color(0.30, 0.33, 0.24))
+	m.albedo_texture = tex
+	m.uv1_scale = Vector3(18, 18, 1)
+	m.roughness = 1.0
+	return m
+
+
+# ---------------------------------------------------------------- ground and streets
+
+func _build_ground() -> void:
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(RaadSpec.GROUND_SIZE, RaadSpec.GROUND_SIZE)
+	var mi := MeshInstance3D.new()
+	mi.name = "Ground"
+	mi.mesh = plane
+	mi.material_override = _ground_material()
+	mi.position = Vector3(RaadSpec.GROUND_CENTER.x, 0.0, RaadSpec.GROUND_CENTER.z)
+	add_child(mi)
+	var body := StaticBody3D.new()
+	body.name = "GroundBody"
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(RaadSpec.GROUND_SIZE, 1.0, RaadSpec.GROUND_SIZE)
+	shape.shape = box
+	shape.position = Vector3(RaadSpec.GROUND_CENTER.x, -0.5, RaadSpec.GROUND_CENTER.z)
+	body.add_child(shape)
+	add_child(body)
+	colliders += 1
+
+
+func _build_streets() -> void:
+	for s in RaadSpec.STREETS:
+		var a: Vector3 = s["a"]
+		var b: Vector3 = s["b"]
+		var half: float = s["half"]
+		var d := b - a
+		var length := d.length()
+		var mid := a + d * 0.5
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(2.0 * half, length)
+		var mi := MeshInstance3D.new()
+		mi.name = "Street_" + str(s["name"]).replace(" ", "_")
+		mi.mesh = plane
+		mi.material_override = _mat_dirt
+		mi.position = Vector3(mid.x, 0.02, mid.z)
+		mi.rotation.y = atan2(d.x, d.z)
+		add_child(mi)
+
+
+func _build_square() -> void:
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(RaadSpec.SQUARE_HALF.x * 2.0, RaadSpec.SQUARE_HALF.y * 2.0)
+	var mi := MeshInstance3D.new()
+	mi.name = "Square"
+	mi.mesh = plane
+	mi.material_override = _mat_dirt
+	mi.position = Vector3(RaadSpec.SQUARE_CENTER.x, 0.03, RaadSpec.SQUARE_CENTER.z)
+	add_child(mi)
+
+
+# ---------------------------------------------------------------- rampart
+
+func _build_rampart() -> void:
+	# The village sits inside a stone rampart with one gate on the main street (x = -32, z = 0).
+	var min_x := -32.0
+	var max_x := 100.0
+	var min_z := -16.0
+	var max_z := 48.0
+	var h := 5.5
+	var t := 1.4
+	_wall(Vector3((min_x + max_x) * 0.5, h * 0.5, min_z), Vector3(max_x - min_x, h, t), "RampartSouth")
+	_wall(Vector3((min_x + max_x) * 0.5, h * 0.5, max_z), Vector3(max_x - min_x, h, t), "RampartNorth")
+	_wall(Vector3(max_x, h * 0.5, (min_z + max_z) * 0.5), Vector3(t, h, max_z - min_z), "RampartEast")
+	# west wall, split around a 6 m gate at z = 0
+	_wall(Vector3(min_x, h * 0.5, (min_z - 3.0) * 0.5), Vector3(t, h, absf(min_z - 3.0)), "RampartWestA")
+	_wall(Vector3(min_x, h * 0.5, (max_z + 3.0) * 0.5), Vector3(t, h, absf(max_z - 3.0)), "RampartWestB")
+	# gate posts
+	_wall(Vector3(min_x, 3.5, -3.6), Vector3(2.4, 7.0, 1.2), "GatePostA")
+	_wall(Vector3(min_x, 3.5, 3.6), Vector3(2.4, 7.0, 1.2), "GatePostB")
+	_wall(Vector3(min_x, 7.2, 0.0), Vector3(2.4, 1.0, 8.4), "GateLintel")
+
+
+func _wall(pos: Vector3, size: Vector3, node_name: String) -> void:
+	var mi := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = size
+	mi.mesh = box
+	mi.material_override = _mat_stone
+	mi.name = node_name
+	mi.position = pos
+	add_child(mi)
+	_add_box_collider(self, AABB(pos - size * 0.5, size), node_name + "Body")
+
+
+# ---------------------------------------------------------------- pieces
+
+func _piece(name: String) -> Node3D:
+	if _piece_cache.has(name):
+		return (_piece_cache[name] as PackedScene).instantiate() as Node3D
+	var path := PIECE_DIR + name + ".glb"
+	if not ResourceLoader.exists(path):
+		push_warning("missing village piece: " + path)
+		return null
+	var packed := load(path) as PackedScene
+	if packed == null:
+		push_warning("unloadable village piece: " + path)
+		return null
+	_piece_cache[name] = packed
+	return packed.instantiate() as Node3D
+
+
+func _measure(root: Node3D, space: Node3D = null) -> AABB:
+	var basis_node: Node3D = space if space != null else root
+	var inv := basis_node.global_transform.affine_inverse()
+	var out := AABB()
+	var first := true
+	for mi in _mesh_instances(root):
+		var local: AABB = mi.get_aabb()
+		var box: AABB = inv * mi.global_transform * local
+		if first:
+			out = box
+			first = false
+		else:
+			out = out.merge(box)
+	return out
+
+
+func _mesh_instances(root: Node) -> Array:
+	var found := []
+	var stack := [root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is MeshInstance3D and (n as MeshInstance3D).mesh != null:
+			found.append(n)
+		for c in n.get_children():
+			stack.append(c)
+	return found
+
+
+func _place(name: String, pos: Vector3, yaw: float, fit_x: float, fit_z: float, with_collider: bool) -> Node3D:
+	var node := _piece(name)
+	if node == null:
+		return null
+	add_child(node)
+	node.rotation.y = yaw
+	var bounds := _measure(node)
+	if bounds.size.x < 0.001 or bounds.size.z < 0.001:
+		node.queue_free()
+		return null
+	var s := minf(fit_x / bounds.size.x, fit_z / bounds.size.z)
+	if s > 0.01 and s < 12.0:
+		node.scale = Vector3.ONE * s
+	bounds = _measure(node)
+	node.position = Vector3(pos.x, pos.y - bounds.position.y, pos.z)
+	if with_collider:
+		# measure in the village's space, not the piece's: a piece-local box would land at the origin
+		var world_bounds := _measure(node, self)
+		var center := world_bounds.get_center()
+		var size := world_bounds.size
+		size.y = maxf(size.y, 0.2)
+		_add_box_collider(self, AABB(center - size * 0.5, size), "Collider_" + name)
+	return node
+
+
+func _add_box_collider(parent: Node3D, box: AABB, node_name: String) -> void:
+	var body := StaticBody3D.new()
+	# unique suffix: Godot renames duplicate child names, which would hide them from the validator
+	body.name = "%s_%d" % [node_name, colliders]
+	var shape := CollisionShape3D.new()
+	var s := BoxShape3D.new()
+	s.size = box.size
+	shape.shape = s
+	shape.position = box.get_center()
+	body.add_child(shape)
+	parent.add_child(body)
+	colliders += 1
+
+
+# ---------------------------------------------------------------- placement rules
+
+func _in_pocket(x: float, z: float, margin: float) -> bool:
+	for p in RaadSpec.POCKETS:
+		var c: Vector3 = p["center"]
+		var sz: Vector2 = p["size"]
+		if absf(x - c.x) < sz.x * 0.5 + margin and absf(z - c.y) < sz.y * 0.5 + margin:
+			return true
+	return false
+
+
+func _in_square(x: float, z: float, margin: float) -> bool:
+	return absf(x - RaadSpec.SQUARE_CENTER.x) < RaadSpec.SQUARE_HALF.x + margin \
+		and absf(z - RaadSpec.SQUARE_CENTER.z) < RaadSpec.SQUARE_HALF.y + margin
+
+
+func _near_other_street(x: float, z: float, own_index: int, margin: float) -> bool:
+	for i in RaadSpec.STREETS.size():
+		if i == own_index:
+			continue
+		var s: Dictionary = RaadSpec.STREETS[i]
+		var a: Vector3 = s["a"]
+		var b: Vector3 = s["b"]
+		var half: float = s["half"]
+		var closest := Geometry3D.get_closest_point_to_segment(
+			Vector3(x, 0, z), Vector3(a.x, 0, a.z), Vector3(b.x, 0, b.z))
+		if Vector2(closest.x - x, closest.z - z).length() < half + margin:
+			return true
+	return false
+
+
+func _vertical_street_near(x: float, z: float, margin: float) -> bool:
+	for st in RaadSpec.STREETS:
+		var a: Vector3 = st["a"]
+		var b: Vector3 = st["b"]
+		if absf(a.x - b.x) > 0.01:
+			continue  # not a vertical street
+		var half: float = st["half"]
+		if absf(x - a.x) < half + margin and z > minf(a.z, b.z) - margin and z < maxf(a.z, b.z) + margin:
+			return true
+	return false
+
+
+## Houses fill the blocks between two street rows, one row deep - the same rule the Unity layout was
+## built on ("13 m apart, 4 to 6.4 m streets, a 7 to 9 m block: one row of houses deep").
+func _build_houses() -> void:
+	var rows := [0.0, 13.0, 26.0, 39.0]
+	var bands: Array = [-8.0, 6.5, 19.5, 32.5, 43.5]
+	var band_index := 0
+	for z in bands:
+		var x := -26.0
+		var k := 0
+		while x <= 88.0:
+			var p := Vector3(x, 0.0, float(z))
+			var skip := _in_pocket(p.x, p.z, RaadSpec.POCKET_CLEARANCE) 				or _in_square(p.x, p.z, 2.0) 				or _vertical_street_near(p.x, p.z, 4.0) 				or _near_landmark(p.x, p.z, 5.0)
+			if not skip:
+				var yaw := 0.0 if (band_index + k) % 2 == 0 else PI
+				var piece: String = RaadSpec.HOUSE_PIECES[(houses + k) % RaadSpec.HOUSE_PIECES.size()]
+				if _place(piece, p, yaw, 7.6, 6.2, true) != null:
+					houses += 1
+			x += 9.4
+			k += 1
+		band_index += 1
+
+
+var _landmark_spots: Array = []
+
+
+func _near_landmark(x: float, z: float, margin: float) -> bool:
+	for l in _landmark_spots:
+		var v: Vector3 = l
+		if Vector2(v.x - x, v.z - z).length() < margin:
+			return true
+	return false
+
+
+func _build_landmarks() -> void:
+	var spots := [
+		{"piece": "Mill", "pos": Vector3(-26, 0, 6.5), "fit": Vector2(11, 8)},
+		{"piece": "Bell_Tower", "pos": Vector3(-22, 0, 19.5), "fit": Vector2(6, 6)},
+		{"piece": "Gazebo", "pos": Vector3(32, 0, 13), "fit": Vector2(7, 7)},
+		{"piece": "Blacksmith", "pos": Vector3(48, 0, -8), "fit": Vector2(9, 7)},
+	]
+	for spot in spots:
+		_landmark_spots.append(spot["pos"])
+	for spot in spots:
+		var n := _place(str(spot["piece"]), spot["pos"], 0.0, spot["fit"].x, spot["fit"].y, true)
+		if n != null:
+			landmarks += 1
+
+
+func _build_torches() -> void:
+	# Torches along the rows the player walks first: a post, a flame and a real light.
+	var rows := [0, 1, 3]
+	for idx in rows:
+		var s: Dictionary = RaadSpec.STREETS[idx]
+		var a: Vector3 = s["a"]
+		var b: Vector3 = s["b"]
+		var half: float = s["half"]
+		var d := b - a
+		var length := d.length()
+		var dir := d.normalized()
+		var side := Vector3(-dir.z, 0, dir.x)
+		var t := 9.0
+		var k := 0
+		while t < length - 4.0:
+			var sgn: float = 1.0 if (k % 2 == 0) else -1.0
+			var p: Vector3 = a + dir * t + side * (half + 0.5) * sgn
+			_torch(p)
+			t += 16.0
+			k += 1
+
+
+func _torch(pos: Vector3) -> void:
+	var post := MeshInstance3D.new()
+	var post_mesh := BoxMesh.new()
+	post_mesh.size = Vector3(0.12, 2.1, 0.12)
+	post.mesh = post_mesh
+	post.material_override = _mat_wood
+	post.position = pos + Vector3(0, 1.05, 0)
+	add_child(post)
+
+	var flame := MeshInstance3D.new()
+	var flame_mesh := SphereMesh.new()
+	flame_mesh.radius = 0.13
+	flame_mesh.height = 0.34
+	flame.mesh = flame_mesh
+	var flame_mat := StandardMaterial3D.new()
+	flame_mat.albedo_color = Color(1.0, 0.62, 0.22)
+	flame_mat.emission_enabled = true
+	flame_mat.emission = Color(1.0, 0.55, 0.18)
+	flame_mat.emission_energy_multiplier = 3.0
+	flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flame.material_override = flame_mat
+	flame.position = pos + Vector3(0, 2.2, 0)
+	add_child(flame)
+
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.66, 0.32)
+	light.light_energy = 2.2
+	light.omni_range = 11.0
+	light.omni_attenuation = 1.4
+	light.shadow_enabled = false
+	light.position = pos + Vector3(0, 2.3, 0)
+	add_child(light)
+	props += 1
+
+
+func _build_props() -> void:
+	for i in RaadSpec.STREETS.size():
+		var s: Dictionary = RaadSpec.STREETS[i]
+		var a: Vector3 = s["a"]
+		var b: Vector3 = s["b"]
+		var half: float = s["half"]
+		var d := b - a
+		var length := d.length()
+		var dir := d.normalized()
+		var side := Vector3(-dir.z, 0, dir.x)
+		var t := 12.0
+		var k := 0
+		while t < length - 6.0:
+			var sgn: float = 1.0 if (k % 2 == 0) else -1.0
+			var p: Vector3 = a + dir * t + side * (half - 0.9) * sgn
+			if not _in_pocket(p.x, p.z, 0.5) and not _in_square(p.x, p.z, 0.0):
+				var piece: String = RaadSpec.PROP_PIECES[(i + k) % RaadSpec.PROP_PIECES.size()]
+				if _place(piece, p, randf() * TAU, 1.6, 1.6, false) != null:
+					props += 1
+			t += 11.0
+			k += 1

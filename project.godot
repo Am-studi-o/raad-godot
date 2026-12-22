@@ -1,0 +1,37 @@
+; Engine configuration file.
+; Raad - Stage 1 village slice, ported from the Unity project Am-studi-o/raad-unity.
+; Godot 4.8, GL Compatibility renderer (the only one that exports to WebGL2).
+
+config_version=5
+
+[application]
+
+config/name="Raad - Stage 1"
+config/description="Stage 1 village slice: player, third-person camera, sword, HUD, one enemy, Quaternius CC0 village."
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.8", "GL Compatibility")
+config/icon="res://icon.svg"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=1
+
+[physics]
+
+common/physics_ticks_per_second=60
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/default_filters/use_nearest_mipmap_filter=false
+environment/defaults/default_clear_color=Color(0.043, 0.051, 0.070, 1)
+anti_aliasing/quality/msaa_3d=1
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=false
