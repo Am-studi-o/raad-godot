@@ -27,7 +27,7 @@ const KEYS := ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head",
 	"RightHand", "LeftHand"]
 
 
-func build(model_path := MODEL, tint := Color(0, 0, 0, 0), height := TARGET_HEIGHT) -> bool:
+func build(model_path := MODEL, tint := Color(0, 0, 0, 0), height := TARGET_HEIGHT, repair_rig := true) -> bool:
 	var packed := load(model_path) as PackedScene
 	if packed == null:
 		push_warning("character model missing: " + model_path)
@@ -61,7 +61,8 @@ func build(model_path := MODEL, tint := Color(0, 0, 0, 0), height := TARGET_HEIG
 
 	_collect_bones()
 	_collect_clips()
-	fix_absolute_rig(skel)
+	if repair_rig:
+		fix_absolute_rig(skel)
 	clip_count = attach_library()
 	return true
 

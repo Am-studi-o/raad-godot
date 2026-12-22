@@ -36,18 +36,18 @@ func _environment() -> void:
 	var sky := Sky.new()
 	var sky_mat := ProceduralSkyMaterial.new()
 	# dusk over a burning village: deep blue overhead, a hot orange band on the horizon
-	sky_mat.sky_top_color = Color(0.05, 0.06, 0.16)
-	sky_mat.sky_horizon_color = Color(0.92, 0.42, 0.16)
-	sky_mat.ground_bottom_color = Color(0.04, 0.03, 0.04)
-	sky_mat.ground_horizon_color = Color(0.30, 0.17, 0.12)
+	sky_mat.sky_top_color = Color(0.012, 0.016, 0.035)
+	sky_mat.sky_horizon_color = Color(0.09, 0.10, 0.15)
+	sky_mat.ground_bottom_color = Color(0.01, 0.01, 0.02)
+	sky_mat.ground_horizon_color = Color(0.06, 0.06, 0.09)
 	sky.sky_material = sky_mat
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.30, 0.32, 0.36)
-	env.ambient_light_energy = 0.65
+	env.ambient_light_energy = 0.16
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 1.0
+	env.tonemap_exposure = 0.86
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.12
 	env.adjustment_saturation = 0.82
@@ -60,8 +60,8 @@ func _environment() -> void:
 	env.ssao_power = 1.6
 	env.ssao_light_affect = 0.2
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.22, 0.24, 0.27)
-	env.fog_density = 0.006
+	env.fog_light_color = Color(0.10, 0.11, 0.15)
+	env.fog_density = 0.0040
 
 	var world_env := WorldEnvironment.new()
 	world_env.name = "WorldEnvironment"
@@ -70,8 +70,8 @@ func _environment() -> void:
 
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
-	sun.light_color = Color(0.82, 0.78, 0.70)
-	sun.light_energy = 1.15
+	sun.light_color = Color(0.55, 0.62, 0.85)
+	sun.light_energy = 0.16
 	sun.rotation = Vector3(deg_to_rad(-12.0), deg_to_rad(-40.0), 0.0)
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
@@ -85,7 +85,7 @@ func _environment() -> void:
 	var fill := DirectionalLight3D.new()
 	fill.name = "Fill"
 	fill.light_color = Color(0.30, 0.42, 0.85)
-	fill.light_energy = 0.35
+	fill.light_energy = 0.08
 	fill.rotation = Vector3(deg_to_rad(-18.0), deg_to_rad(140.0), 0.0)
 	fill.shadow_enabled = false
 	add_child(fill)
@@ -157,6 +157,7 @@ func _build_world() -> void:
 	if _blockout_mode():
 		return
 	_light_the_fires()
+	_light_beams()
 	hud = RaadHud.new()
 	hud.name = "HUD"
 	add_child(hud)
@@ -211,6 +212,38 @@ func _light_the_fires() -> void:
 	var budget := RaadFireBudget.new()
 	budget.name = "FireBudget"
 	add_child(budget)
+
+
+## The red column over the castle and the blue columns on the gates: emissive cylinders, cheap on a phone.
+func _beam(pos: Vector3, height: float, radius: float, color: Color) -> void:
+	var mi := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = radius
+	cyl.bottom_radius = radius * 0.55
+	cyl.height = height
+	cyl.radial_segments = 12
+	cyl.cap_top = false
+	cyl.cap_bottom = false
+	mi.mesh = cyl
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_color.a = 0.35
+	mi.material_override = m
+	mi.position = pos + Vector3(0.0, height * 0.5, 0.0)
+	add_child(mi)
+
+
+func _light_beams() -> void:
+	_beam(Vector3(100.0, 0.0, 100.0), 150.0, 2.2, Color(0.85, 0.10, 0.10))
+	for b in RaadBlockout.BARRIERS:
+		if not bool(b["gate"]):
+			continue
+		var p := RaadBlockout.polar(b["angle"], RaadBlockout.GATE_R)
+		_beam(Vector3(p.x, 0.0, p.y), 55.0, 1.4, Color(0.20, 0.45, 1.0))
 
 
 func _report() -> void:
@@ -367,6 +400,8 @@ func _walk_test() -> void:
 				blocked += 1
 				continue
 			ground = hit["position"].y
+			if k > 0 and absf(ground - last_h) > 2.0:
+				print("[WALK] jump at %s ground=%.2f last=%.2f" % [str(p), ground, last_h])
 			if k > 0:
 				worst_step = maxf(worst_step, absf(ground - last_h))
 			last_h = ground

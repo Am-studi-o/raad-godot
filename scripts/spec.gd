@@ -59,7 +59,7 @@ const ENEMY_SIGHT := 18.0
 const ENEMY_SPEED := 2.6
 
 # ---------------- camera (placeholder, ThirdPersonCameraRig) ----------------
-const CAM_DISTANCE := 3.5
+const CAM_DISTANCE := 5.6
 const CAM_HEIGHT := 1.8
 const CAM_MIN_DISTANCE := 0.8
 const CAM_FOLLOW_SHARPNESS := 12.0

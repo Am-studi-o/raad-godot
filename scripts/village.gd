@@ -265,6 +265,42 @@ func _piece(name: String) -> Node3D:
 	return packed.instantiate() as Node3D
 
 
+## A house from the Quaternius village kit (CC0, assets/village_kit). The kit is Z-up and comes in at
+## about 2.8x the village scale, so each piece is stood upright and scaled to the slot it fills.
+func _kit_house(width: float, seed_value: int) -> Node3D:
+	var names := ["House_1.glb", "House_2.glb", "House_3.glb", "House_4.glb", "Inn.glb", "house_small_mobile.glb", "house_medium_mobile.glb"]
+	var file: String = names[seed_value % names.size()]
+	var path := "res://assets/village_kit/" + file
+	if not ResourceLoader.exists(path):
+		return null
+	var packed := load(path) as PackedScene
+	if packed == null:
+		return null
+	var root := Node3D.new()
+	root.name = "House"
+	var piece := packed.instantiate() as Node3D
+	piece.rotation.x = -PI * 0.5
+	root.add_child(piece)
+	# stand it on the ground and size it to the slot
+	var box := _measure(root)
+	var widest := maxf(box.size.x, box.size.z)
+	if widest > 0.01:
+		# fit the slot the code-built house filled, so the street grid does not move
+		var k := width / widest
+		piece.scale = Vector3(k, k, k)
+	box = _measure(root)
+	piece.position.y -= box.position.y
+	return root
+
+
+func _force_tree(n: Node) -> void:
+	var t := n as Node3D
+	if t != null:
+		t.force_update_transform()
+	for c in n.get_children():
+		_force_tree(c)
+
+
 func _measure(root: Node3D, space: Node3D = null) -> AABB:
 	var basis_node: Node3D = space if space != null else root
 	var inv := basis_node.global_transform.affine_inverse()
@@ -389,14 +425,18 @@ func _build_houses() -> void:
 			var skip := _in_pocket(p.x, p.z, RaadSpec.POCKET_CLEARANCE) 				or _in_square(p.x, p.z, 2.0) 				or _vertical_street_near(p.x, p.z, 4.0) 				or _near_landmark(p.x, p.z, 5.0)
 			if not skip:
 				var yaw := 0.0 if (band_index + k) % 2 == 0 else PI
-				var house := RaadBuildings.house(7.0 + float((houses + k) % 3) * 0.6, 5.8, houses * 37 + k)
+				var want := 7.0 + float((houses + k) % 3) * 0.6
+				var house := _kit_house(want, houses + k)
+				if house == null:
+					house = RaadBuildings.house(want, 5.8, houses * 37 + k)
 				add_child(house)
 				house.rotation.y = yaw
 				house.position = p
-				var wb := _measure(house, self)
-				var c := wb.get_center()
-				var sz2 := wb.size
-				sz2.y = maxf(sz2.y, 0.2)
+				_force_tree(house)
+				# the collider follows the slot the house fills, not a measured box: the kit pieces
+				# carry their own pivots, and the slot is what the street grid was built on
+				var c := p + Vector3(0.0, 3.2, 0.0)
+				var sz2 := Vector3(want, 6.4, 5.8)
 				_add_box_collider(self, AABB(c - sz2 * 0.5, sz2), "Collider_HouseReal")
 				houses += 1
 			x += 9.4

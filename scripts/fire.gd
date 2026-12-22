@@ -64,8 +64,8 @@ func build() -> void:
 
 	light = OmniLight3D.new()
 	light.light_color = Color(1.0, 0.55, 0.22)
-	light.light_energy = 0.75 * size
-	light.omni_range = 8.0 * size
+	light.light_energy = 2.4 * size
+	light.omni_range = 13.0 * size
 	light.shadow_enabled = false
 	light.position = Vector3(0, 1.1 * size, 0)
 	add_child(light)
@@ -119,8 +119,8 @@ func _process(delta: float) -> void:
 	if light == null:
 		return
 	var f := 0.78 + 0.16 * sin(_t * 9.3 + _seed) + 0.10 * sin(_t * 21.7 + _seed * 2.0)
-	light.light_energy = 0.75 * size * f
-	light.omni_range = (7.4 + 1.2 * sin(_t * 5.1 + _seed)) * size
+	light.light_energy = 2.4 * size * f
+	light.omni_range = (12.0 + 1.6 * sin(_t * 5.1 + _seed)) * size
 
 
 func set_burning(on: bool) -> void:

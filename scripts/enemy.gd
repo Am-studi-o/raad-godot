@@ -46,7 +46,7 @@ func _build() -> void:
 	hero = RaadHeroModel.new()
 	hero.name = "EnemyModel"
 	add_child(hero)
-	if not hero.build(ENEMY_MODEL, Color(0, 0, 0, 0), 1.85):
+	if not hero.build(ENEMY_MODEL, Color(0, 0, 0, 0), 1.85, false):
 		hero.queue_free()
 		hero = null
 		_body_material = StandardMaterial3D.new()
@@ -76,8 +76,8 @@ func _build() -> void:
 
 	_hp_back = _bar(Color(0.05, 0.05, 0.06), 1.0)
 	_hp_fill = _bar(Color(0.75, 0.18, 0.14), 1.0)
-	_hp_back.position = Vector3(0, 2.25, 0)
-	_hp_fill.position = Vector3(0, 2.25, 0.01)
+	_hp_back.position = Vector3(0, 2.05, 0)
+	_hp_fill.position = Vector3(0, 2.05, 0.01)
 
 
 func _bar(color: Color, ratio: float) -> MeshInstance3D:
@@ -88,7 +88,7 @@ func _bar(color: Color, ratio: float) -> MeshInstance3D:
 	mat.no_depth_test = false
 	var mi := MeshInstance3D.new()
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.9 * ratio, 0.09)
+	quad.size = Vector2(0.55 * ratio, 0.05)
 	mi.mesh = quad
 	mi.material_override = mat
 	add_child(mi)
@@ -99,8 +99,8 @@ func _update_bar() -> void:
 	var ratio := clampf(health / RaadSpec.ENEMY_HIT_POINTS, 0.0, 1.0)
 	if _hp_fill != null:
 		var quad := _hp_fill.mesh as QuadMesh
-		quad.size = Vector2(0.9 * ratio, 0.09)
-		_hp_fill.position.x = -0.45 * (1.0 - ratio)
+		quad.size = Vector2(0.55 * ratio, 0.05)
+		_hp_fill.position.x = -0.275 * (1.0 - ratio)
 
 
 func _physics_process(delta: float) -> void:
