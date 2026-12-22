@@ -44,9 +44,15 @@ func _diag_meshes() -> void:
 			continue
 		var box: AABB = mi.global_transform * mi.get_aabb()
 		if box.size.x > 50.0 or box.size.z > 50.0 or box.size.y > 50.0 or box.position.y > 40.0:
-			print("[DIAG] %s mesh=%s pos=%s size=%s aabb_y=%.1f" % [
-				str(mi.get_path()), mi.mesh.get_class(), str(mi.global_position.snapped(Vector3.ONE * 0.1)),
-				str(box.size.snapped(Vector3.ONE * 0.1)), box.position.y])
+			var own := mi.mesh.get_aabb()
+			var matname := "-"
+			var mo := mi.get_active_material(0)
+			if mo != null:
+				matname = mo.resource_name if mo.resource_name != "" else mo.get_class()
+			print("[DIAG] %s node=%s parent=%s own=%s world=%s mat=%s scale=%s" % [
+				str(mi.get_path().get_concatenated_names()), mi.name, str(mi.get_parent().name),
+				str(own.size.snapped(Vector3.ONE * 0.001)), str(box.size.snapped(Vector3.ONE * 0.1)),
+				matname, str(mi.global_transform.basis.get_scale().snapped(Vector3.ONE * 0.01))])
 
 
 func _environment() -> void:
@@ -459,6 +465,34 @@ func _shot(path: String) -> void:
 		print("[RAAD-GODOT] blockout=%s path=%.0fm colliders=%d markers=%d" % [path, blockout.path_length(), int(_built.get("colliders", 0)), int(_built.get("markers", 0))])
 		print("[RAAD-GODOT] shot=%s err=%d" % [path, eb])
 		get_tree().quit(0 if eb == OK else 1)
+		return
+	if _arg("--street") != "":
+		# one clean player-level shot down the main street: fixed camera, no floating enemy bars
+		for n in stage.live:
+			var e := n as RaadEnemy
+			if e != null:
+				e.show_bar(false)
+		var x := 14.0
+		if _arg("--street-x") != "":
+			x = float(_arg("--street-x"))
+		var p0 := Vector3(x, 0.1, 1.0)
+		player.global_position = p0
+		player.rotation.y = PI * 0.5
+		rig.yaw = PI * 0.5
+		var cam := Camera3D.new()
+		cam.name = "StreetCamera"
+		cam.fov = 62.0
+		cam.far = 500.0
+		add_child(cam)
+		cam.global_position = p0 + Vector3(-6.2, 2.6, -1.6)
+		cam.look_at(p0 + Vector3(6.0, 1.5, 1.6), Vector3.UP)
+		cam.current = true
+		await get_tree().create_timer(2.0).timeout
+		var ims := get_viewport().get_texture().get_image()
+		var es := ims.save_png(path)
+		print("[RAAD-GODOT] street_shot player=%s %s" % [str(p0), stage.summary()])
+		print("[RAAD-GODOT] shot=%s err=%d" % [path, es])
+		get_tree().quit(0 if es == OK else 1)
 		return
 	if _arg("--fire") != "":
 		# stand the player back from a burning house and look straight at it
