@@ -1,0 +1,207 @@
+extends Node3D
+## Stage 1 village slice, ported from the Unity project. The scene is built from code, the same way the
+## Unity build bakes its scene: one place builds the world, so nothing can be missing from a build without
+## the build saying so. Every run prints what it built (Docs/BUILD-RULES.md).
+
+const SHOT_DEFAULT := "user://shot.png"
+
+var village: RaadVillage
+var player: RaadPlayer
+var rig: RaadCameraRig
+var enemy: RaadEnemy
+var hud: RaadHud
+
+var _built := {}
+
+
+func _ready() -> void:
+	_environment()
+	_build_world()
+	_report()
+	if _arg("--validate") != "":
+		_validate()
+	elif _arg("--shot") != "":
+		_shot(_arg("--shot"))
+
+
+func _environment() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.10, 0.15, 0.26)
+	sky_mat.sky_horizon_color = Color(0.30, 0.34, 0.42)
+	sky_mat.ground_bottom_color = Color(0.06, 0.07, 0.09)
+	sky_mat.ground_horizon_color = Color(0.20, 0.22, 0.26)
+	sky.sky_material = sky_mat
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.38
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.24, 0.28, 0.36)
+	env.fog_density = 0.0022
+
+	var world_env := WorldEnvironment.new()
+	world_env.name = "WorldEnvironment"
+	world_env.environment = env
+	add_child(world_env)
+
+	var sun := DirectionalLight3D.new()
+	sun.name = "Sun"
+	sun.light_color = Color(0.95, 0.90, 0.82)
+	sun.light_energy = 1.35
+	sun.rotation = Vector3(deg_to_rad(-38.0), deg_to_rad(-40.0), 0.0)
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 70.0
+	add_child(sun)
+
+	var fill := DirectionalLight3D.new()
+	fill.name = "Fill"
+	fill.light_color = Color(0.55, 0.68, 0.95)
+	fill.light_energy = 0.35
+	fill.rotation = Vector3(deg_to_rad(-18.0), deg_to_rad(140.0), 0.0)
+	fill.shadow_enabled = false
+	add_child(fill)
+
+
+func _build_world() -> void:
+	village = RaadVillage.new()
+	village.name = "Village"
+	add_child(village)
+	_built = village.build()
+
+	player = RaadPlayer.new()
+	player.name = "Player"
+	player.position = RaadSpec.PLAYER_START + Vector3(0, 0.2, 0)
+	player.rotation.y = -PI * 0.5
+	add_child(player)
+
+	rig = RaadCameraRig.new()
+	rig.name = "CameraRig"
+	rig.target = player
+	rig.yaw = -PI * 0.5
+	add_child(rig)
+	player.camera_rig = rig
+
+	enemy = RaadEnemy.new()
+	enemy.name = "Enemy"
+	enemy.player = player
+	enemy.spawn_position = Vector3(9.0, 0.2, 2.0)
+	enemy.position = enemy.spawn_position
+	add_child(enemy)
+
+	hud = RaadHud.new()
+	hud.name = "HUD"
+	add_child(hud)
+	hud.bind(player, enemy)
+
+
+func _report() -> void:
+	print("[RAAD-GODOT] engine=%s renderer=%s" % [Engine.get_version_info()["string"], ProjectSettings.get_setting("rendering/renderer/rendering_method")])
+	print("[RAAD-GODOT] village=houses=%d props=%d landmarks=%d colliders=%d" % [
+		int(_built.get("houses", 0)), int(_built.get("props", 0)),
+		int(_built.get("landmarks", 0)), int(_built.get("colliders", 0))])
+	var bars := 0
+	var buttons := 0
+	if hud != null:
+		for n in hud.find_children("*", "ColorRect", true, false):
+			bars += 1
+		for n in hud.find_children("Btn_*", "Button", true, false):
+			buttons += 1
+	print("[RAAD-GODOT] hud=present bars=%d buttons=%d" % [bars, buttons])
+	var sockets := 0
+	if player != null:
+		for n in player.find_children("Socket_*", "Node3D", true, false):
+			sockets += 1
+	print("[RAAD-GODOT] player=present sword=%s sockets=%d" % [
+		"back" if (player != null and player.sword != null and not player.sword.drawn) else "unknown", sockets])
+	print("[RAAD-GODOT] enemy=present hp=%d" % int(RaadSpec.ENEMY_HIT_POINTS))
+
+
+func _validate() -> void:
+	var problems: Array[String] = []
+	if int(_built.get("houses", 0)) < 4:
+		problems.append("village houses=%d (expected at least 4)" % int(_built.get("houses", 0)))
+	if int(_built.get("colliders", 0)) < int(_built.get("houses", 0)):
+		problems.append("colliders=%d fewer than houses=%d" % [int(_built.get("colliders", 0)), int(_built.get("houses", 0))])
+	if hud == null:
+		problems.append("HUD missing")
+	else:
+		if hud.find_children("Btn_*", "Button", true, false).size() < 3:
+			problems.append("HUD buttons missing")
+		if hud.find_children("*", "ColorRect", true, false).size() < 4:
+			problems.append("HUD bars missing")
+	if player == null:
+		problems.append("player missing")
+	elif player.sword == null:
+		problems.append("player sword missing")
+	if enemy == null:
+		problems.append("enemy missing")
+	if rig == null or rig.camera == null:
+		problems.append("camera rig missing")
+
+	var checked := 0
+	var answered := 0
+	var space := get_world_3d().direct_space_state
+	for c in village.get_children():
+		if not str(c.name).begins_with("Collider_"):
+			continue
+		var body := c as StaticBody3D
+		if body == null or body.get_child_count() == 0:
+			continue
+		var centre := (body.get_child(0) as Node3D).global_position
+		var q := PhysicsRayQueryParameters3D.create(centre + Vector3(0, 60, 0), centre - Vector3(0, 60, 0))
+		var hit := space.intersect_ray(q)
+		checked += 1
+		if hit.has("collider") and hit["collider"] == body:
+			answered += 1
+	print("[RAAD-GODOT] colliders checked=%d answered=%d" % [checked, answered])
+	if checked < 4 or answered < checked:
+		problems.append("colliders misplaced: %d of %d answered a ray" % [answered, checked])
+
+	if problems.is_empty():
+		print("[RAAD-GODOT] result=ok")
+		get_tree().quit(0)
+	else:
+		for p in problems:
+			print("[RAAD-GODOT] problem: " + p)
+		print("[RAAD-GODOT] result=fail")
+		get_tree().quit(1)
+
+
+func _aerial() -> void:
+	var cam := Camera3D.new()
+	cam.name = "AerialCamera"
+	cam.fov = 60.0
+	add_child(cam)
+	cam.global_position = Vector3(20.0, 70.0, 70.0)
+	cam.look_at(Vector3(30.0, 0.0, 12.0), Vector3.UP)
+	cam.current = true
+
+
+func _shot(path: String) -> void:
+	if _arg("--aerial") != "":
+		_aerial()
+	await get_tree().create_timer(1.2).timeout
+	if _arg("--aerial") == "":
+		player.rotation.y = -PI * 0.5
+		enemy.position = Vector3(5.2, 0.2, 2.6)
+		rig.yaw = -PI * 0.5 + 0.30
+	if _arg("--sword") != "":
+		player.try_light()
+		await get_tree().create_timer(0.30).timeout
+	await get_tree().create_timer(0.4).timeout
+	var image := get_viewport().get_texture().get_image()
+	var err := image.save_png(path)
+	print("[RAAD-GODOT] shot=%s err=%d size=%dx%d" % [path, err, image.get_width(), image.get_height()])
+	get_tree().quit(0 if err == OK else 1)
+
+
+func _arg(flag: String) -> String:
+	for a in OS.get_cmdline_user_args():
+		if a == flag:
+			return SHOT_DEFAULT if flag == "--shot" else "1"
+		if a.begins_with(flag + "="):
+			return a.substr(flag.length() + 1)
+	return ""

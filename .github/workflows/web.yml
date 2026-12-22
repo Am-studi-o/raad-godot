@@ -1,0 +1,102 @@
+name: web
+
+# Builds the Godot WebGL export and publishes it to GitHub Pages.
+# Godot exports headless, so the whole job is minutes, not tens of minutes: no editor licence,
+# no asset import farm, no IL2CPP. The import and export steps are the build.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: 4.8-stable
+  TEMPLATE_VERSION: 4.8.stable
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot engine and export templates
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-${{ env.TEMPLATE_VERSION }}-v1
+
+      - name: Install Godot ${{ env.GODOT_VERSION }}
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p ~/godot ~/.local/share/godot/export_templates
+          curl -sSL -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -q -o /tmp/godot.zip -d ~/godot
+          chmod +x ~/godot/Godot_v${GODOT_VERSION}_linux.x86_64
+          curl -sSL -o /tmp/templates.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          rm -rf /tmp/tpl && mkdir -p /tmp/tpl
+          unzip -q -o /tmp/templates.tpz -d /tmp/tpl
+          mkdir -p ~/.local/share/godot/export_templates/${TEMPLATE_VERSION}
+          cp /tmp/tpl/templates/* ~/.local/share/godot/export_templates/${TEMPLATE_VERSION}/
+          echo "templates: $(ls ~/.local/share/godot/export_templates/${TEMPLATE_VERSION} | wc -l) files"
+
+      - name: Import assets
+        run: |
+          set -euo pipefail
+          ~/godot/Godot_v${GODOT_VERSION}_linux.x86_64 --headless --path . --import 2>&1 | tee /tmp/import.log | tail -5
+          echo "imported scenes: $(find .godot/imported -name '*.scn' | wc -l)"
+
+      - name: Validate the scene before building it
+        run: |
+          set -euo pipefail
+          ~/godot/Godot_v${GODOT_VERSION}_linux.x86_64 --headless --path . -- --validate 2>&1 | tee /tmp/validate.log
+          grep -q "\[RAAD-GODOT\] result=ok" /tmp/validate.log
+          {
+            echo "### build contents"
+            echo '```'
+            grep "\[RAAD-GODOT\]" /tmp/validate.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Export WebGL
+        run: |
+          set -euo pipefail
+          mkdir -p build/web
+          time ~/godot/Godot_v${GODOT_VERSION}_linux.x86_64 --headless --path . --export-release "Web" build/web/index.html 2>&1 | tail -5
+          echo "[RAAD-WEB] files:"
+          ls -la build/web
+          test -f build/web/index.html
+          test -f build/web/index.wasm
+          test -f build/web/index.pck
+          echo "[RAAD-WEB] wasm=$(stat -c%s build/web/index.wasm) pck=$(stat -c%s build/web/index.pck) total=$(du -sh build/web | cut -f1)"
+
+      - uses: actions/configure-pages@v5
+        with:
+          # the repo has no Pages site yet on the first run: let the workflow enable it
+          enablement: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
