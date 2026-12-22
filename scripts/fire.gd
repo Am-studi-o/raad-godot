@@ -53,6 +53,30 @@ func build() -> void:
 	_taper(flames)
 	add_child(flames)
 
+	# the connected flame body: one billboarded card with animated noise, under the sparks
+	var card := MeshInstance3D.new()
+	var cq := QuadMesh.new()
+	cq.size = Vector2(0.85 * size, 1.45 * size)
+	card.mesh = cq
+	var sh := load("res://scripts/flame_card.gdshader") as Shader
+	if sh != null:
+		var sm := ShaderMaterial.new()
+		sm.shader = sh
+		card.material_override = sm
+	card.position = Vector3(0.0, 0.95 * size, 0.0)
+	card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(card)
+	# a second card at 90 degrees: crossed planes read as a body of fire from any angle
+	var card2 := MeshInstance3D.new()
+	var cq2 := QuadMesh.new()
+	cq2.size = Vector2(0.85 * size, 1.45 * size)
+	card2.mesh = cq2
+	card2.material_override = card.material_override
+	card2.position = Vector3(0.0, 0.95 * size, 0.0)
+	card2.rotation.y = PI * 0.5
+	card2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(card2)
+
 	var smoke_quad := QuadMesh.new()
 	smoke_quad.size = Vector2(0.8, 0.8)
 	smoke = _puffs(14, 2.8, smoke_quad, Color(0.28, 0.27, 0.26, 0.42), Color(0.06, 0.06, 0.07, 0.0), 1.1, false)
