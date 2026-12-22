@@ -106,6 +106,30 @@ jobs:
           test -f build/web/index.pck
           echo "[RAAD-WEB] wasm=$(stat -c%s build/web/index.wasm) pck=$(stat -c%s build/web/index.pck) total=$(du -sh build/web | cut -f1)"
 
+      - name: Replace the entry page with a redirect to the current build
+        # This site is retired as a playable build. Anyone holding the old link lands on the
+        # village base instead of Stage 1. index.pck and index.wasm stay in the artifact, so the
+        # old build is still downloadable as an archive; only the entry page changes.
+        run: |
+          set -euo pipefail
+          cat > build/web/index.html <<'HTML'
+          <!doctype html>
+          <html lang="en">
+          <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>Raad - this build has moved</title>
+          <meta http-equiv="refresh" content="0; url=https://am-studi-o.github.io/raad-base/">
+          <link rel="canonical" href="https://am-studi-o.github.io/raad-base/">
+          </head>
+          <body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#12100e;color:#e8e0d4;font:16px/1.5 system-ui,sans-serif">
+          <p>This build has moved. <a style="color:#d8a45a" href="https://am-studi-o.github.io/raad-base/">Open the current build</a>.</p>
+          </body>
+          </html>
+          HTML
+          echo "[RAAD-WEB] entry page replaced with the redirect:"
+          grep -o 'url=[^"]*' build/web/index.html
+
       - uses: actions/configure-pages@v5
         with:
           # the repo has no Pages site yet on the first run: let the workflow enable it
@@ -127,32 +151,3 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@v4
 
-  smoke:
-    # Runs against the live site, so it comes after deploy, not before it: a failing smoke does not
-    # stop this publish, it says loudly that what just went live is broken.
-    needs: deploy
-    if: github.ref == 'refs/heads/realistic'
-    # Its own group per commit: the pages group cancels superseded builds, and a smoke that gets
-    # cancelled by the next push never reports anything.
-    concurrency:
-      group: smoke-${{ github.sha }}
-      cancel-in-progress: false
-    timeout-minutes: 15
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - name: Playwright
-        run: |
-          npm i -D playwright@1 >/dev/null 2>&1
-          npx playwright install --with-deps chromium >/dev/null 2>&1
-      - name: Smoke the published build
-        run: node smoke.mjs
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: smoke
-          path: smoke.png
-          retention-days: 14
