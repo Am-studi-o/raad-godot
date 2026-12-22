@@ -48,18 +48,19 @@ static func spawn(parent: Node3D, pos: Vector3, scale_factor := 1.0) -> RaadFire
 func build() -> void:
 	_seed = randf() * 10.0
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.24, 0.24)
-	flames = _puffs(44, 0.65, quad, Color(1.0, 0.62, 0.18), Color(0.95, 0.22, 0.05), 0.55, true)
+	quad.size = Vector2(0.17, 0.17)
+	flames = _puffs(78, 0.62, quad, Color(1.0, 0.90, 0.55), Color(0.85, 0.14, 0.03), 0.55, true)
+	_taper(flames)
 	add_child(flames)
 
 	var smoke_quad := QuadMesh.new()
 	smoke_quad.size = Vector2(0.8, 0.8)
-	smoke = _puffs(12, 2.6, smoke_quad, Color(0.16, 0.15, 0.15, 0.5), Color(0.05, 0.05, 0.06, 0.0), 0.9, false)
+	smoke = _puffs(14, 2.8, smoke_quad, Color(0.28, 0.27, 0.26, 0.42), Color(0.06, 0.06, 0.07, 0.0), 1.1, false)
 	add_child(smoke)
 
 	var spark_quad := QuadMesh.new()
-	spark_quad.size = Vector2(0.07, 0.07)
-	sparks = _puffs(8, 1.4, spark_quad, Color(1.0, 0.85, 0.45), Color(1.0, 0.35, 0.05), 2.2, true)
+	spark_quad.size = Vector2(0.045, 0.045)
+	sparks = _puffs(26, 1.5, spark_quad, Color(1.0, 0.92, 0.6), Color(1.0, 0.30, 0.04), 2.6, true)
 	add_child(sparks)
 
 	light = OmniLight3D.new()
@@ -69,6 +70,19 @@ func build() -> void:
 	light.shadow_enabled = false
 	light.position = Vector3(0, 1.1 * size, 0)
 	add_child(light)
+
+
+## A flame that keeps its width reads as a ball. Shrink each puff as it ages so the column tapers.
+func _taper(p: GPUParticles3D) -> void:
+	var c := Curve.new()
+	c.add_point(Vector2(0.0, 1.0))
+	c.add_point(Vector2(0.35, 0.72))
+	c.add_point(Vector2(1.0, 0.08))
+	var tex := CurveTexture.new()
+	tex.curve = c
+	var pm := p.process_material as ParticleProcessMaterial
+	if pm != null:
+		pm.scale_curve = tex
 
 
 func _puffs(amount: int, life: float, mesh: Mesh, start: Color, end: Color, rise: float, additive: bool) -> GPUParticles3D:

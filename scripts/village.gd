@@ -365,6 +365,8 @@ func _place(name: String, pos: Vector3, yaw: float, fit_x: float, fit_z: float, 
 		return null
 	add_child(node)
 	node.rotation.y = yaw
+	if CLOTH.has(name):
+		_matte_cloth(node)
 	var bounds := _local_box(node)
 	if bounds.size.x < 0.001 or bounds.size.z < 0.001:
 		node.queue_free()
@@ -397,6 +399,26 @@ func _clamp_fit(node: Node3D, fit_x: float, fit_z: float) -> float:
 		node.scale = node.scale * k
 		fixed *= k
 	return fixed
+
+
+## Cloth and sacks must not read as metal: the kit shares a few materials, so the fabric pieces are
+## forced matte wherever they are placed.
+const CLOTH := ["Bag", "Bags", "Package_1", "Package_2", "Hay", "Cart", "MarketStand_1", "MarketStand_2"]
+
+
+func _matte_cloth(root: Node) -> void:
+	for mi in _mesh_instances(root):
+		var mmi := mi as MeshInstance3D
+		var src := mmi.get_active_material(0)
+		if src == null:
+			continue
+		var sm := src.duplicate() as StandardMaterial3D
+		if sm == null:
+			continue
+		sm.roughness = 0.95
+		sm.metallic = 0.0
+		sm.metallic_specular = 0.15
+		mmi.material_override = sm
 
 
 func _add_box_collider(parent: Node3D, box: AABB, node_name: String) -> void:
