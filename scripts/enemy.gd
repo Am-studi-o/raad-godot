@@ -7,7 +7,7 @@ extends CharacterBody3D
 signal health_changed(current: float, maximum: float)
 signal defeated
 
-const ENEMY_MODEL := "res://assets/characters/enemies/raven_knight.glb"
+const ENEMY_MODEL := "res://assets/characters/enemies/monk.glb"
 
 var health := RaadSpec.ENEMY_HIT_POINTS
 var player: RaadPlayer
